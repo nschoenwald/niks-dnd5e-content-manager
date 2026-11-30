@@ -1,0 +1,244 @@
+{
+  "DCM": {
+    "Common": {
+      "All": "Tout",
+      "SelectAll": "Tout sélectionner",
+      "Cancel": "Annuler",
+      "Delete": "Supprimer",
+      "WorkInProgress": "En cours",
+      "NoResults": "Aucun résultat",
+      "World": "Monde",
+      "SystemSource": "D&D 5E de base",
+      "Unknown": "Inconnu"
+    },
+    "Type": {
+      "Items": "Objets",
+      "Spells": "Sorts",
+      "SpellLists": "Listes de sorts",
+      "Classes": "Classes",
+      "Subclasses": "Sous-classes",
+      "Feats": "Dons",
+      "Species": "Espèces",
+      "Races": "Races",
+      "Backgrounds": "Historiques",
+      "Monsters": "Monstres"
+    },
+    "Metadata": {
+      "Type": "Type",
+      "LevelSchool": "Niveau | École",
+      "Class": "Classe",
+      "FeatType": "Type de don"
+    },
+    "Group": {
+      "Module": "Module",
+      "Compendium": "Compendium",
+      "Source": "Source",
+      "Type": "Type",
+      "School": "École",
+      "SpellLevel": "Niveau de sort",
+      "Name": "Nom",
+      "Journal": "Journal",
+      "Class": "Classe",
+      "FeatType": "Type de don"
+    },
+    "Settings": {
+      "SourceMenu": {
+        "Name": "Sources des compendiums",
+        "Label": "Configurer les sources",
+        "Hint": "Choisissez les compendiums utilisés comme sources pour les options de personnage"
+      },
+      "ContentMenu": {
+        "Name": "Contenu des joueurs",
+        "Label": "Configurer le contenu",
+        "Hint": "Choisissez quels éléments des compendiums sélectionnés sont disponibles pour les joueurs"
+      },
+      "HandbookMenu": {
+        "Name": "Journaux des options des joueurs",
+        "Label": "Créer les journaux des options des joueurs",
+        "Hint": "Crée un ensemble de journaux contenant les options de joueur sélectionnées"
+      },
+      "ClearMenu": {
+        "Name": "Effacer les paramètres",
+        "Label": "Effacer les paramètres",
+        "Hint": "Efface tous les paramètres (sources et contenu autorisé)"
+      },
+      "ExportMenu": {
+        "Name": "Exporter les paramètres",
+        "Label": "Télécharger le fichier",
+        "Hint": "Télécharge les paramètres actuels dans un fichier JSON"
+      },
+      "ImportMenu": {
+        "Name": "Charger des paramètres",
+        "Label": "Téléverser un fichier",
+        "Hint": "Téléverse un fichier JSON contenant des paramètres existants"
+      },
+      "InjectCompendiumButtons": {
+        "Name": "Ajouter des boutons à l'onglet Compendiums",
+        "Hint": "Ajoute à l'onglet Compendiums des boutons pour configurer les options et créer le journal des joueurs"
+      },
+      "InjectItemButton": {
+        "Name": "Ajouter un interrupteur aux objets",
+        "Hint": "Ajoute un interrupteur aux fiches d'objet pour les activer ou les désactiver directement, sans ouvrir le menu de configuration"
+      },
+      "FilterQuickInsert": {
+        "Name": "Filtrer les résultats de Quick Insert",
+        "Hint": "Filtre les résultats renvoyés par Quick Insert (s'il est installé)"
+      },
+      "FilterSpotlight": {
+        "Name": "Filtrer les résultats de Spotlight Omnisearch",
+        "Hint": "Filtre les résultats renvoyés par Spotlight Omnisearch (s'il est installé)"
+      },
+      "FilterHeromancer": {
+        "Name": "Filtrer les options de Hero Mancer",
+        "Hint": "Filtre les options de joueur affichées par Hero-Mancer (s'il est installé)"
+      },
+      "PlayerHandbookOptions": {
+        "Name": "Options du manuel des joueurs"
+      },
+      "OverrideCompendium": {
+        "Name": "Compendium de remplacement du manuel",
+        "Hint": "Compendium dans lequel chercher des pages de journal personnalisées pour les classes, sous-classes, espèces et historiques. Si le compendium voulu n'apparaît pas, rechargez Foundry",
+        "None": "<Aucun compendium de remplacement>",
+        "Default": "<Par défaut | Remplacements DCM>",
+        "Create": "<Créer le compendium par défaut>"
+      }
+    },
+    "SourceSelector": {
+      "Title": "Sélection des sources des compendiums",
+      "ApplyManagement": "Appliquer la gestion",
+      "SpellListNote": "Certains compendiums ne peuvent pas être désélectionnés, car les listes de sorts chargées par des modules ne peuvent pas encore être déchargées."
+    },
+    "ContentSelector": {
+      "Title": "Choisir le contenu disponible",
+      "SidebarButton": "Configurer le contenu des joueurs",
+      "OpenTooltip": "Ouvrir la sélection du contenu",
+      "OpenSourceConfig": "Ouvrir la configuration des sources",
+      "SelectedCount": "{selected}/{total} sélectionnés",
+      "Column": {
+        "Item": "Élément",
+        "Source": "Source",
+        "Module": "Module"
+      },
+      "NeedV4": "Vous devez passer à D&D5E v4 ou plus récent pour gérer les listes de sorts",
+      "SpellListNote": "Les listes de sorts ne sont mises à jour qu'au rechargement de la partie. De plus, les listes de sorts chargées par des modules ne peuvent pas être déchargées.",
+      "NoSources": "Aucune source de compendium sélectionnée.",
+      "ManagementDisabled": "Gestion des {type} désactivée",
+      "ReloadTitle": "Recharger la page ?",
+      "ReloadContent": "Les modifications des listes de sorts ne prennent effet qu'au rechargement de Foundry. Recharger maintenant ?",
+      "NoIdentifier": "Aucun identifiant",
+      "UntitledJournal": "Journal sans titre"
+    },
+    "Sidebar": {
+      "SearchLabel": "Résultats de recherche",
+      "SearchPlaceholder": "Rechercher des options",
+      "GroupBy": "Regrouper par :",
+      "Filter": "Filtre :",
+      "UniqueOnly": "Uniques seulement",
+      "DuplicatesOnly": "Doublons seulement"
+    },
+    "EnableMenu": {
+      "Title": "Choisir les types filtrés",
+      "Hint": "Sélectionnez les types d'éléments pour lesquels activer le filtrage"
+    },
+    "ClearMenu": {
+      "Title": "Effacer le contenu",
+      "Sources": "Effacer la configuration des sources des compendiums et réinitialiser les types activés",
+      "Selections": "Effacer les sélections de contenu approuvé",
+      "Warning": "ATTENTION : cette opération est irréversible"
+    },
+    "Export": {
+      "Title": "Exporter les paramètres",
+      "Content": "Télécharger les paramètres de DnD Content Manager ?",
+      "Download": "Télécharger"
+    },
+    "Import": {
+      "Title": "Importer des paramètres",
+      "Content": "Téléversez un fichier de paramètres de DnD Content Manager à importer.",
+      "Import": "Importer",
+      "NoFile": "Aucun fichier sélectionné. Choisissez un fichier à importer.",
+      "Success": "Paramètres importés avec succès !",
+      "ParseError": "Impossible d'analyser le fichier. Vérifiez qu'il s'agit d’un JSON valide.",
+      "ReadError": "Impossible de lire le fichier. Veuillez réessayer."
+    },
+    "ItemToggle": {
+      "Enable": "Activer l'objet dans DCM",
+      "Disable": "Désactiver l'objet dans DCM",
+      "SourceDisabled": "Source de l'objet désactivée dans DCM : ouvrir la configuration des sources",
+      "Enabled": "{name} est maintenant activé dans DCM.",
+      "Disabled": "{name} est maintenant désactivé dans DCM."
+    },
+    "GMView": {
+      "Enable": "Afficher tout le contenu (vue MJ)",
+      "Disable": "Afficher le contenu des joueurs",
+      "Note": "Vue MJ : tout le contenu est affiché, y compris celui caché aux joueurs."
+    },
+    "Handbook": {
+      "Title": "Créer le manuel des joueurs",
+      "SidebarTooltip": "Créer les journaux des options des joueurs",
+      "Intro": "Créez un manuel lisible par les joueurs pour le contenu que vous avez sélectionné.",
+      "ContentSelection": "Sélection du contenu",
+      "ClassesHint": "Inclut les classes, les sous-classes et leurs listes de sorts",
+      "ContentConfiguration": "Configuration du contenu",
+      "ExistingPages": "Pages existantes",
+      "ExistingPagesHint": "Utilise les pages de classe et de sous-classe trouvées dans les compendiums de ce monde au lieu de générer des pages simples.",
+      "OverridePages": "Pages de remplacement",
+      "OverridePagesHint": "Utilise les pages fournies dans le compendium de remplacement au lieu de celles trouvées dans d'autres compendiums.",
+      "NoOverride": "Aucun compendium de remplacement configuré",
+      "JournalConfiguration": "Configuration du journal du manuel",
+      "JournalTitle": "Titre",
+      "JournalTitleHint": "Titre utilisé pour le manuel et/ou le compendium générés. Si un dossier ou un compendium portant ce titre existe déjà, son contenu sera remplacé",
+      "JournalStyle": "Style du journal",
+      "JournalStyleHint": "Choisissez le style utilisé pour les journaux générés.",
+      "DefaultStyle": "Style par défaut",
+      "Create": "Créer le manuel",
+      "DefaultFolderTitle": "Manuel des joueurs",
+      "Created": "Journaux des options des joueurs créés",
+      "JournalCreateFailed": "Impossible de créer une nouvelle entrée de journal.",
+      "SubclassParentFiltered": "La sous-classe {subclass} est sélectionnée, mais sa classe parente {class} est filtrée par DnD Content Manager",
+      "SubclassParentMissing": "La sous-classe {subclass} est sélectionnée, mais sa classe parente est introuvable. L'identifiant de la classe parente est {id}",
+      "UnknownClass": "Classe inconnue",
+      "UnknownClassText": "Ces sous-classes appartiennent à une classe inconnue",
+      "SpellList": "Liste de sorts",
+      "ClassSpellList": "Liste de sorts : {class}",
+      "IndexIntro": "Les {label} suivants peuvent être utilisés pour créer votre personnage",
+      "AnyAbility": "Au choix",
+      "AbilityList": "{list} et {last}",
+      "NotSet": "Non défini",
+      "ItemTypePlural": "{type}s",
+      "Column": {
+        "Background": "Historique",
+        "AbilityScores": "Valeurs de caractéristique",
+        "Feat": "Don"
+      }
+    },
+    "Override": {
+      "Label": "Remplacements DCM",
+      "Created": "Compendium Remplacements DCM créé",
+      "Journal": {
+        "Class": "Classe",
+        "Background": "Historique",
+        "Species": "Espèce"
+      }
+    },
+    "Feat": {
+      "EpicBoon": "Faveur épique",
+      "FightingStyle": "Style de combat",
+      "General": "Don général",
+      "Origin": "Don d'origine",
+      "Feat": "Don",
+      "Unspecified": "Type de don non précisé"
+    },
+    "Monster": {
+      "Unknown": "Inconnu"
+    },
+    "Notify": {
+      "SaveFailed": "{module} : impossible d'enregistrer un paramètre. Consultez la console (F12) pour plus de détails.",
+      "NoContent": "{module} : le filtrage des {type} est activé, mais aucun contenu n'est sélectionné. Le filtrage de ce type est désactivé"
+    },
+    "Migration": {
+      "BothActive": "{module} : le module d'origine « DnD Content Manager » est aussi actif dans ce monde. Désactivez-le et gardez seulement « Nik's DnD Content Manager ».",
+      "Failed": "{module} : impossible de copier vos paramètres depuis la version précédente du module. Consultez la console (F12) pour plus de détails.",
+      "Done": "{module} : vos paramètres ont été copiés depuis la version précédente du module. Rechargement…"
+    }
+  }
+}

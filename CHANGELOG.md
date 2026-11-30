@@ -1,3 +1,7 @@
+### 14.5.0
+New Features:
+- French translation: The module is now available in French, reviewed by Kameleau. Thank you!
+
 ### 14.4.1
 Improvements:
 - The Compendium Browser filters results a little faster when you change its filters.

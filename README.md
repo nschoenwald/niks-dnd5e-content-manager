@@ -42,7 +42,7 @@ The goal of the DCM is to give DMs full control over what options are available 
 - Quickly identify duplicate items coming from multiple sources
 - Filter the Player Content Configuration menu by module to work through one source at a time
 - GM View: GMs can switch the Compendium Browser to show everything, unfiltered, with one click
-- Available in English and German
+- Available in English, German and French (French reviewed by Kameleau)
 - Integrates with the [Quick Insert](https://foundryvtt.com/packages/quick-insert) and [Spotlight Omnisearch](https://foundryvtt.com/packages/spotlight-omnisearch) modules so only your chosen items are available within their search windows
 
 ![image](https://github.com/user-attachments/assets/712473d8-6576-4130-83ae-43f100e68cf5)
