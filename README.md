@@ -2,6 +2,8 @@
 ![Foundry Core Compatible Version](https://img.shields.io/badge/dynamic/json.svg?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnschoenwald%2Fniks-dnd5e-content-manager%2Fmain%2Fmodule.json&label=Foundry%20Version&query=$.compatibility.verified&colorB=orange)
 ![Dynamic Json Bade](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnschoenwald%2Fniks-dnd5e-content-manager%2Fmain%2Fmodule.json&query=$.relationships.systems%5B%3A1%5D.compatibility.minimum&label=DnD%205e%20Minimum%20Version&color=orange)
 ![Dynamic Json Bade](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fnschoenwald%2Fniks-dnd5e-content-manager%2Fmain%2Fmodule.json&query=$.relationships.systems%5B%3A1%5D.compatibility.verified&label=DnD%205e%20Verified%20Version&color=orange)
+[![Latest Downloads](https://img.shields.io/github/downloads/nschoenwald/niks-dnd5e-content-manager/latest/module.zip?label=latest%20downloads)](https://github.com/nschoenwald/niks-dnd5e-content-manager/releases/latest)
+[![Total Downloads](https://img.shields.io/github/downloads/nschoenwald/niks-dnd5e-content-manager/module.zip?label=total%20downloads)](https://github.com/nschoenwald/niks-dnd5e-content-manager/releases)
 
 ![Repository License](https://img.shields.io/github/license/nschoenwald/niks-dnd5e-content-manager)
 
