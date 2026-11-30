@@ -1,3 +1,6 @@
+### 14.5.1
+- Verified with Foundry 14.371. Nothing else changes.
+
 ### 14.5.0
 New Features:
 - French translation: The module is now available in French, reviewed by Kameleau. Thank you!
