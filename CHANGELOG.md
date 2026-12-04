@@ -1,3 +1,10 @@
+### 14.6.0
+New Features:
+- Source filter in the Player Content Configuration menu: show only the entries of one or more source books (the Source column), e.g. just the 2024 Player's Handbook
+
+Improvements:
+- The module filter now lets you pick several modules at once. Picked modules and sources appear as tags you can remove with a click
+
 ### 14.5.1
 - Verified with Foundry 14.371. Nothing else changes.
 

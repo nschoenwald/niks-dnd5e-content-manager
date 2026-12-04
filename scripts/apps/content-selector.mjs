@@ -58,7 +58,8 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
             name: null,
             minItems: 0,
             unique: false,
-            module: null
+            modules: [],
+            sources: []
         }
 
         //Set if we want to ask the user to reload when closing the app
@@ -337,17 +338,29 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     async _onRender(context, options) {
         await super._onRender(context, options);
         this._applySearch();
-        this.element.querySelector("select[name=module-filter]")
-            ?.addEventListener("change", this._onSelectModule.bind(this));
+        for (const [name, key, placeholder] of [
+            ["module-filter", "modules", "DCM.Sidebar.AllModules"],
+            ["source-filter", "sources", "DCM.Sidebar.AllSources"]
+        ]) {
+            const input = this.element.querySelector(`multi-select[name=${name}]`);
+            if (!input) continue;
+            // The element's own blank option has no text: use it as the "All ..." placeholder
+            const blank = input.querySelector("select > option[value='']");
+            if (blank) blank.textContent = game.i18n.localize(placeholder);
+            input.addEventListener("change", (event) => this._onChangeMultiFilter(event, key));
+        }
     }
 
     /**
-     * Handles a change of the module filter dropdown.
+     * Handles a change of the module or source filter. Several selected values show the rows
+     * that match any of them; no selection shows every row.
      *
-     * @param {Event} event - The change event of the dropdown.
+     * @param {Event} event - The change event of the multi-select element.
+     * @param {"modules"|"sources"} key - The filter to update.
      */
-    _onSelectModule(event) {
-        this.currentFilters.module = event.target.value || null;
+    _onChangeMultiFilter(event, key) {
+        if (event.target !== event.currentTarget) return;
+        this.currentFilters[key] = [...event.currentTarget.value];
         this.render(false);
     }
 
@@ -398,7 +411,8 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
             name: null,
             minItems: 0,
             unique: false,
-            module: null
+            modules: [],
+            sources: []
         }
 
         //Keep duplicate selection between tabs
@@ -730,10 +744,8 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         this._moduleOptions = [...modules].map(([id, label]) => ({id, label}))
             .sort((a, b) => compare(a.label, b.label));
 
-        //Forget a module filter whose module no longer has rows (e.g. its sources were removed)
-        if (this.currentFilters.module && !modules.has(this.currentFilters.module)) {
-            this.currentFilters.module = null;
-        }
+        //Forget selected modules that no longer have rows (e.g. their sources were removed)
+        this.currentFilters.modules = this.currentFilters.modules.filter(m => modules.has(m));
 
         //Apply the unique/duplicate filters if selected
         if (this.currentFilters.minItems > 0 || this.currentFilters.unique) {
@@ -760,16 +772,54 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
-        //Apply the module filter after counting duplicates, so "Duplicates Only" still compares
-        //against every source and shows which of this module's entries also exist elsewhere
-        const moduleFilter = this.currentFilters.module;
-        if (moduleFilter) {
+        //Apply the module and source filters after counting duplicates, so "Duplicates Only" still
+        //compares against every compendium and shows which of the chosen entries also exist elsewhere
+        if (this.currentFilters.modules.length) {
+            const chosen = new Set(this.currentFilters.modules);
             grouped_options.forEach(group => {
-                group.entries = group.entries.filter(e => e.module === moduleFilter)
+                group.entries = group.entries.filter(e => chosen.has(e.module))
+            })
+        }
+
+        //Sources offered in the source filter: those of the rows the module filter leaves
+        const sources = new Map();
+        for (const group of grouped_options) {
+            for (const e of group.entries) {
+                const key = ContentSelector.#sourceKey(e);
+                if (!sources.has(key)) {
+                    sources.set(key, key === ContentSelector.NO_SOURCE
+                        ? game.i18n.localize("DCM.Sidebar.NoSource")
+                        : String(e.sourceName || e.source));
+                }
+            }
+        }
+        this._sourceOptions = [...sources].map(([id, label]) => ({id, label}))
+            .sort((a, b) => compare(a.label, b.label));
+
+        //Forget selected sources that the current rows don't have
+        this.currentFilters.sources = this.currentFilters.sources.filter(s => sources.has(s));
+        if (this.currentFilters.sources.length) {
+            const chosen = new Set(this.currentFilters.sources);
+            grouped_options.forEach(group => {
+                group.entries = group.entries.filter(e => chosen.has(ContentSelector.#sourceKey(e)))
             })
         }
 
         return grouped_options
+    }
+
+    /** Filter key for rows without a source (the multi-select element ignores empty values). */
+    static NO_SOURCE = "-";
+
+    /**
+     * The key of a row in the source filter.
+     *
+     * @param {Object} entry - A content row.
+     * @returns {string} The row's source value, or NO_SOURCE.
+     */
+    static #sourceKey(entry) {
+        const value = String(entry.source ?? "").trim();
+        return value || ContentSelector.NO_SOURCE;
     }
 
     /**
@@ -930,7 +980,12 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         context.numSources = selectedCompendia.length
         context.searchText = this.currentFilters.name ?? ""
         context.modules = this._moduleOptions ?? []
-        context.moduleFilter = this.currentFilters.module ?? ""
+        const moduleFilter = new Set(this.currentFilters.modules);
+        context.modules = context.modules.map(m => ({...m, selected: moduleFilter.has(m.id)}))
+        context.showModuleFilter = context.modules.length > 1 || moduleFilter.size > 0
+        const sourceFilter = new Set(this.currentFilters.sources);
+        context.sources = (this._sourceOptions ?? []).map(s => ({...s, selected: sourceFilter.has(s.id)}))
+        context.showSourceFilter = context.sources.length > 1 || sourceFilter.size > 0
 
         return context;
     }

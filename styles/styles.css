@@ -407,18 +407,26 @@
   
   /* Module filter dropdown below the search
      ----------------- */
-  .dcm .sidebar .module-filter {
+  .dcm .sidebar .multi-filter {
     display: flex;
     flex-direction: column;
     gap: 0.25em;
     margin: 0 0 1em;
   }
 
-  .dcm .sidebar .module-filter .filter-title {
+  .dcm .sidebar .multi-filter .filter-title {
     font-family: var(--dnd5e-font-roboto-slab);
   }
 
-  .dcm .sidebar .module-filter select {
+  .dcm .sidebar .multi-filter multi-select {
+    width: 100%;
+  }
+
+  .dcm .sidebar .multi-filter .tags.input-element-tags {
+    justify-content: flex-start;
+  }
+
+  .dcm .sidebar .multi-filter multi-select select {
     width: 100%;
     height: 2em;
   }

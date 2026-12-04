@@ -136,7 +136,10 @@
       "UniqueOnly": "Unique Only",
       "DuplicatesOnly": "Duplicates Only",
       "ModuleFilter": "Module:",
-      "AllModules": "All Modules"
+      "AllModules": "All Modules",
+      "SourceFilter": "Source:",
+      "AllSources": "All Sources",
+      "NoSource": "No Source"
     },
     "EnableMenu": {
       "Title": "Choose Filtered Types",

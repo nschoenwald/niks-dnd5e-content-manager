@@ -42,7 +42,7 @@ The goal of the DCM is to give DMs full control over what options are available 
 - Generate formatted Journals to show your players that contain the approved player options, including full spell lists for each class
 - Create and register new class and subclass spell lists without writing a new module
 - Quickly identify duplicate items coming from multiple sources
-- Filter the Player Content Configuration menu by module to work through one source at a time
+- Filter the Player Content Configuration menu by module and by source book to work through one source at a time
 - GM View: GMs can switch the Compendium Browser to show everything, unfiltered, with one click
 - Available in English, German and French (French reviewed by Kameleau)
 - Integrates with the [Quick Insert](https://foundryvtt.com/packages/quick-insert) and [Spotlight Omnisearch](https://foundryvtt.com/packages/spotlight-omnisearch) modules so only your chosen items are available within their search windows
@@ -62,7 +62,9 @@ Once you've done this, any unselected content is hidden within the Compendium Br
 ### Filtering the Player Content Configuration
 The sidebar of the Player Content Configuration menu helps you find entries:
 - **Search** by name.
-- **Module**: when a tab's sources come from more than one module, pick one from the dropdown to show only that module's entries (world compendiums appear as "World", the D&D 5e system's own as its title). "Select All" then only affects the entries shown. Combined with **Duplicates Only**, it shows which of that module's entries also exist in another source.
+- **Module**: when a tab's sources come from more than one module, pick modules from the dropdown to show only their entries (world compendiums appear as "World", the D&D 5e system's own as its title). You can pick several; each one appears as a tag below the label, and its × removes it again. With nothing picked, all modules are shown.
+- **Source**: works the same way for the source book shown in the Source column (e.g. "Player's Handbook 2024"). Entries without a source are listed as "No Source". The list only offers the sources of the modules currently picked.
+- With a module or source picked, "Select All" only affects the entries shown. Combined with **Duplicates Only**, it shows which of the picked entries also exist in another compendium.
 - **Group By**, **Unique Only** and **Duplicates Only** (on tabs that support grouping).
 
 Switching tabs resets the filters.

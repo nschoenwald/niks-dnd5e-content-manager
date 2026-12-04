@@ -30,15 +30,25 @@
         </search>
     </div>
 
-    {{#if (gt modules.length 1)}}
-    <div class="sidebar-part module-filter">
+    {{#if showModuleFilter}}
+    <div class="sidebar-part multi-filter module-filter">
         <span class="filter-title">{{ localize "DCM.Sidebar.ModuleFilter" }}</span>
-        <select name="module-filter" aria-label="{{ localize 'DCM.Sidebar.ModuleFilter' }}">
-            <option value="" {{#unless moduleFilter}}selected{{/unless}}>{{ localize "DCM.Sidebar.AllModules" }}</option>
+        <multi-select name="module-filter" aria-label="{{ localize 'DCM.Sidebar.ModuleFilter' }}">
             {{#each modules}}
-            <option value="{{ id }}" {{#if (eq id ../moduleFilter)}}selected{{/if}}>{{ label }}</option>
+            <option value="{{ id }}" {{#if selected}}selected{{/if}}>{{ label }}</option>
             {{/each}}
-        </select>
+        </multi-select>
+    </div>
+    {{/if}}
+
+    {{#if showSourceFilter}}
+    <div class="sidebar-part multi-filter source-filter">
+        <span class="filter-title">{{ localize "DCM.Sidebar.SourceFilter" }}</span>
+        <multi-select name="source-filter" aria-label="{{ localize 'DCM.Sidebar.SourceFilter' }}">
+            {{#each sources}}
+            <option value="{{ id }}" {{#if selected}}selected{{/if}}>{{ label }}</option>
+            {{/each}}
+        </multi-select>
     </div>
     {{/if}}
 
