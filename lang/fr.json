@@ -134,7 +134,9 @@
       "GroupBy": "Regrouper par :",
       "Filter": "Filtre :",
       "UniqueOnly": "Uniques seulement",
-      "DuplicatesOnly": "Doublons seulement"
+      "DuplicatesOnly": "Doublons seulement",
+      "ModuleFilter": "Module :",
+      "AllModules": "Tous les modules"
     },
     "EnableMenu": {
       "Title": "Choisir les types filtrés",

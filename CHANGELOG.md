@@ -1,3 +1,7 @@
+### 14.6.1
+Improvements:
+- French translation: The module filter is in French too, reviewed by Kameleau. Thank you!
+
 ### 14.6.0
 New Features:
 - Source filter in the Player Content Configuration menu: show only the entries of one or more source books (the Source column), e.g. just the 2024 Player's Handbook
