@@ -12,8 +12,7 @@ A content manager for D&amp;D 5e in FoundryVTT. Supports 5e v4+
 > #### About this fork
 > This is Nik's fork of [jennis0's DnD Content Manager](https://github.com/jennis0/dcm) for Foundry V14. It is
 > installed as a separate module, **Nik's DnD Content Manager** (`niks-dnd5e-content-manager`), so Foundry's update
-> check always uses this fork. Install it with this Manifest URL:
-> `https://github.com/nschoenwald/niks-dnd5e-content-manager/releases/latest/download/module.json`
+> check always uses this fork. See [Installation](#installation).
 >
 > **Switching from the original module:** install this one, then in each world disable "DnD Content Manager", enable
 > "Nik's DnD Content Manager" and log in as GM. Your settings (sources, allowed content, filters, journal options)
@@ -36,6 +35,14 @@ Or even just have more control over exactly what your players can pick from to b
 If so, this module is for you.
 
 The goal of the DCM is to give DMs full control over what options are available to players. It allows you to choose exactly which classes, subclasses, species, feats, backgrounds, items and spells show up in the built-in Compendium Browser, turning it into a single source of available options for you and your players.
+
+## Installation
+
+This module isn't in Foundry's package browser. To install it, open **Add-on Modules** on Foundry's setup screen, click **Install Module**, paste this URL into **Manifest URL** and click **Install**:
+
+```
+https://github.com/nschoenwald/niks-dnd5e-content-manager/releases/latest/download/module.json
+```
 
 ## Key Features
 - Manage exactly what classes, subclasses, backgrounds, feats, spells, items, and monsters appear within the compendium browser
