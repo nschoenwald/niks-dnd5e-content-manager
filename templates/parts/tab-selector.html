@@ -1,29 +1,25 @@
 <section class="sidebar">
-    <hr/>
     <menu class="pack-list unlist base">
-        <!-- <hr/> -->
         {{#each categories}}
-        <li {{#if active}}class="active"{{/if}} category="{{category}}">
-            <a class="pack item control {{#if active}}active{{/if}}" 
-                data-group="primary" category="{{id}}" data-action="changeTab"
-            >   
+        <li {{#if active}}class="active"{{/if}}>
+            <button type="button" class="unbutton pack item control {{#if active}}active{{/if}}"
+                    data-category="{{ id }}" data-action="changeTab" {{#if active}}aria-current="true"{{/if}}>
                 <dnd5e-icon class="compendium-icon" src="{{ svg }}"></dnd5e-icon>
                 <span class="title">{{ label }}</span>
-            </a>
-            <!-- <hr/> -->
+            </button>
         </li>
         {{/each}}
     </menu>
-    <hr/>
-
+    <hr>
 
     <div class="sidebar-part filter-element">
         <search aria-label="{{ localize 'DCM.Sidebar.SearchLabel' }}">
-            <input type="text" name="search-text" placeholder="{{ localize 'DCM.Sidebar.SearchPlaceholder' }}" data-action="setFilter" value="{{ searchText }}"/>
+            <input type="text" name="search-text" placeholder="{{ localize 'DCM.Sidebar.SearchPlaceholder' }}" value="{{ searchText }}">
             <ul class="unlist controls">
                 <li>
-                    <button type="button" class="unbutton filter-control" data-action="clearSearch">
-                        <i class="fas fa-xmark"></i>
+                    <button type="button" class="unbutton filter-control" data-action="clearSearch"
+                            aria-label="{{ localize 'DCM.Sidebar.ClearSearch' }}">
+                        <i class="fas fa-xmark" inert></i>
                     </button>
                 </li>
             </ul>
@@ -33,7 +29,7 @@
     {{#if showModuleFilter}}
     <div class="sidebar-part multi-filter module-filter">
         <span class="filter-title">{{ localize "DCM.Sidebar.ModuleFilter" }}</span>
-        <multi-select name="module-filter" aria-label="{{ localize 'DCM.Sidebar.ModuleFilter' }}">
+        <multi-select name="module-filter" data-change="filterModules" aria-label="{{ localize 'DCM.Sidebar.ModuleFilter' }}">
             {{#each modules}}
             <option value="{{ id }}" {{#if selected}}selected{{/if}}>{{ label }}</option>
             {{/each}}
@@ -44,7 +40,7 @@
     {{#if showSourceFilter}}
     <div class="sidebar-part multi-filter source-filter">
         <span class="filter-title">{{ localize "DCM.Sidebar.SourceFilter" }}</span>
-        <multi-select name="source-filter" aria-label="{{ localize 'DCM.Sidebar.SourceFilter' }}">
+        <multi-select name="source-filter" data-change="filterSources" aria-label="{{ localize 'DCM.Sidebar.SourceFilter' }}">
             {{#each sources}}
             <option value="{{ id }}" {{#if selected}}selected{{/if}}>{{ label }}</option>
             {{/each}}
@@ -53,56 +49,34 @@
     {{/if}}
 
     {{#if groups}}
-        <div class="filter">
-            <span class="filter-title">{{ localize "DCM.Sidebar.GroupBy" }}</span>
-            <menu class="filter-list unlist base">
-                {{#each groups}}
-                <li>
-                    <label>
-                        <dcm-checkbox 
-                            class="compendium-checkbox"
-                            data-action="selectGrouping"
-                            name="{{ id }}"
-                            category="{{ itemtype }}"
-                            {{#if checked}}checked{{/if}}
-                            data
-                        ></dcm-checkbox>
-                        <span>{{label}}</span>
-                    </label> 
-                </li>
-                {{/each}}
-                <hr/>
-                <span class="filter-title">{{ localize "DCM.Sidebar.Filter" }}</span>
-            </menu>
-            <menu class="filter-list unlist base">
-                <li>
-                    <label>
-                        <dcm-checkbox 
-                            class="compendium-checkbox"
-                            data-action="selectGrouping"
-                            name="unique"
-                            category="{{ itemtype }}"
-                            {{#if unique}}checked{{/if}}
-                            data
-                        ></dcm-checkbox>
-                        <span>{{ localize "DCM.Sidebar.UniqueOnly" }}</span>
-                    </label> 
-                </li>
-                <li>
-                    <label>
-                        <dcm-checkbox 
-                            class="compendium-checkbox"
-                            data-action="selectGrouping"
-                            name="duplicates"
-                            category="{{itemtype}}"
-                            {{#if duplicates}}checked{{/if}}
-                            data
-                        ></dcm-checkbox>
-                        <span>{{ localize "DCM.Sidebar.DuplicatesOnly" }}</span>
-                    </label> 
-                </li>
-            </menu>
-        </div>
-        <hr/>
+    <div class="filter">
+        <span class="filter-title">{{ localize "DCM.Sidebar.GroupBy" }}</span>
+        <menu class="filter-list unlist base">
+            {{#each groups}}
+            <li>
+                <label class="checkbox">
+                    <input type="checkbox" name="{{ id }}" data-change="selectGrouping" {{ checked checked }}>
+                    <span>{{ label }}</span>
+                </label>
+            </li>
+            {{/each}}
+        </menu>
+        <hr>
+        <span class="filter-title">{{ localize "DCM.Sidebar.Filter" }}</span>
+        <menu class="filter-list unlist base">
+            <li>
+                <label class="checkbox">
+                    <input type="checkbox" name="unique" data-change="selectGrouping" {{ checked unique }}>
+                    <span>{{ localize "DCM.Sidebar.UniqueOnly" }}</span>
+                </label>
+            </li>
+            <li>
+                <label class="checkbox">
+                    <input type="checkbox" name="duplicates" data-change="selectGrouping" {{ checked duplicates }}>
+                    <span>{{ localize "DCM.Sidebar.DuplicatesOnly" }}</span>
+                </label>
+            </li>
+        </menu>
+    </div>
     {{/if}}
 </section>

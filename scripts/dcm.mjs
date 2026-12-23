@@ -1,105 +1,80 @@
-
-import { MODULE_NAME, setSetting, SETTINGS, localizeSettingLabels } from "./settings.mjs";
-import { log } from "./lib.mjs";
-import { initSettings, initVersionSetting, registerCompendiumOverrideSetting } from "./register-settings.mjs"
-import { registerSpellLists } from "./spell-lists.mjs";
-import { handleMigrations, migrateLegacyClientSettings, migrateLegacyWorldSettings } from "./migrations.mjs";
-
+import { ContentSelector } from "./apps/content-selector.mjs";
+import { NewContentReview } from "./apps/new-content.mjs";
+import { SourceSelector } from "./apps/source-selector.mjs";
+import { registerContentIndexFields } from "./content.mjs";
+import { index } from "./index.mjs";
 import { patchCompendiumBrowser } from "./integrations/compendium-filters.mjs";
+import { patchHeromancer } from "./integrations/heromancer.mjs";
 import { patchQuickInsert } from "./integrations/quick-insert.mjs";
 import { patchSpotlightOmnisearch } from "./integrations/spotlight.mjs";
-
-import { Version } from "./version-utils.mjs";
-import { DCMIndex } from "./index.mjs";
-import { registerContentIndexFields } from "./apps/content-selector.mjs";
+import { error, log } from "./lib.mjs";
+import { migrateLegacyClientSettings, migrateLegacyWorldSettings, migrateToRules } from "./migrations.mjs";
+import { initNewContentCheck } from "./new-content.mjs";
+import { migrateOverrideSetting } from "./presentation/override-compendium.mjs";
+import { initSettings, registerCompendiumOverrideSetting } from "./register-settings.mjs"
+import { localizeSettingLabels, MODULE_NAME, SETTINGS } from "./settings.mjs";
+import { registerSpellLists } from "./spell-lists.mjs";
 import { registerInterfaceButtons, registerSystemButtons } from "./ui-integration.mjs";
-import { patchHeromancer } from "./integrations/heromancer.mjs";
-import { addCompendiumOverrideHooks, getOverrideCompendiumOptions, handleOverrideSettingChange } from "./presentation/override-compendium.mjs";
 
 Hooks.once("init", () => {
-
-    //Copy browser-stored settings from the old module ID before anything reads them
+    // Copy browser-stored settings from the old module ID before anything reads them
     migrateLegacyClientSettings();
-
-    //Create version setting first as this is relied on by the migration
-    initVersionSetting();
-
-    //Create config object
-    CONFIG.dndContentManager = {
-        version: Version.fromString(game.modules.get(MODULE_NAME).version),
-        fixed: new Map(SETTINGS.itemtypes.map(i => [i, {compendia: new Set(), items: new Set()}])),
-        forceRebuild: false,
-        systemV3: game.system.version.startsWith("3"),
-        modernRules: game.settings.settings.has("dnd5e.rulesVersion")
-            && game.settings.get("dnd5e", "rulesVersion") === "modern",
-        index: new DCMIndex()
-    };
-
-    //Perform any migration work we need to do
-    handleMigrations();
-
-    //Include the fields the Content Selector needs in every compendium index
-    registerContentIndexFields();
-
-    //Register settings
     initSettings();
-    
-    //Add custom buttons to the Foundry UI
+    registerContentIndexFields();
     registerInterfaceButtons();
 
-    //Patch terminology for D&D5e v3
-    if (!CONFIG.dndContentManager.modernRules) {
-        SETTINGS.race.label = "DCM.Type.Races"
-    }
+    if (dnd5e.settings.rulesVersion === "legacy") SETTINGS.race.label = "DCM.Type.Races";
 
-    log("Finished initialisation")
+    /** For macros and other modules. */
+    game.modules.get(MODULE_NAME).api = {
+        /** Whether players may see an entry: `isAllowed({documentName: "Item", type: "spell", uuid})`. */
+        isAllowed: entry => index.isAllowed(entry),
+        /** UUIDs players may use, by content type (see SETTINGS.itemtypes). Everything installed if not filtered. */
+        listAllowed: type => index.listAllowed(type),
+        openContentSelector: type => ContentSelector.open(type),
+        openSourceSelector: type => SourceSelector.open(type),
+        openNewContent: () => NewContentReview.open()
+    };
 })
 
-
-
 Hooks.once("i18nInit", () => {
-    //Translate the content type, column and grouping labels once the language files are loaded
+    // Translate the content type and grouping labels once the language files are loaded
     localizeSettingLabels();
 })
 
-Hooks.once("ready", async () => {
-
-    //Copy world settings from the old module ID once; the page reloads afterwards
-    if (await migrateLegacyWorldSettings()) return;
-
-    //Add our monkey patch to the Compendium Browser
-    patchCompendiumBrowser();
-
-    //Add any additional spell lists
-    registerSpellLists();
-
-    //Add custom buttons to the D&D5e Item Sheet
-    registerSystemButtons();
-
-    //Load integrations with other modules (if present)
-    await patchQuickInsert();
-    patchSpotlightOmnisearch();
-    patchHeromancer();
-
-    //Force first building of index
-    CONFIG.dndContentManager.index.rebuild();
-
-    //Add hooks to handle updating of override compendium setting
-    //and override compendium creation
-    registerCompendiumOverrideSetting();
-    addCompendiumOverrideHooks();
-
-    // Set that we've successfully loaded this version
-    setSetting(SETTINGS.lastLoadedVersion, CONFIG.dndContentManager.version.toString())
-
-    log("Finished ready steps")
+Hooks.once("setup", () => {
+    // Other modules may read the allowed content in their own ready hook, before the one below has finished
+    index.rebuild();
 })
 
+Hooks.once("ready", async () => {
+    // Copy world settings from the old module ID once; the page reloads afterwards
+    if (await migrateLegacyWorldSettings()) return;
 
+    registerCompendiumOverrideSetting();
 
+    // Filter first: nothing below may delay it
+    index.rebuild();
+    patchCompendiumBrowser();
+    registerSystemButtons();
 
-
-
-
-
-
+    // One broken integration must not take the others down
+    for (const [name, step] of [
+        ["the settings update", async () => {
+            await migrateToRules();
+            await migrateOverrideSetting();
+        }],
+        ["spell lists", registerSpellLists],
+        ["Quick Insert", patchQuickInsert],
+        ["Spotlight Omnisearch", patchSpotlightOmnisearch],
+        ["Hero Mancer", patchHeromancer],
+        ["the check for new content", initNewContentCheck]
+    ]) {
+        try {
+            await step();
+        } catch (err) {
+            error(`Problem with ${name}`, err);
+        }
+    }
+    log("Ready")
+})

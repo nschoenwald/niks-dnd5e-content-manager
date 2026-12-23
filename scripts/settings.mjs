@@ -4,200 +4,140 @@ export const MODULE_NAME = "niks-dnd5e-content-manager"
 export const LEGACY_MODULE_NAME = "dnd5e-content-manager"
 export const MODULE_LABEL = "DnD Content Manager"
 
+const GROUP = {
+    module: {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
+    compendium: {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
+    source: {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
+    name: {groupLabel: "DCM.Group.Name", valuePath: "label"}
+};
+
+/** Groupings every type has, with the type's own ones between "Source" and "Name". */
+const groups = (...own) => [GROUP.module, GROUP.compendium, GROUP.source, ...own, GROUP.name].map(g => ({...g}));
+
+/**
+ * Describes one managed content type.
+ * - type: document type of the compendiums; subtypes: document subtypes it covers
+ * - rules: setting with the rules per compendium (see rules.mjs)
+ * - seen: setting with the entries the GM has already reviewed (see new-content.mjs)
+ * - enabled: setting that switches filtering on for this type. Persisted, don't rename without a migration
+ * - legacy: settings used before 14.7.0, only read by the migration
+ */
+function contentType(id, {type="Item", subtypes=[id], legacy=null, groups: own=groups(), ...data}) {
+    return {type, subtypes, legacy, groups: own, rules: `${id}Rules`, seen: `${id}Seen`, ...data};
+}
+
+const legacyKeys = (sources, content, previous) => ({sources, content, previous});
+
 /**
  * A global settings object for the module
  */
 export const SETTINGS = {
 
-    /**
-     * The list of item types that can be managed by the module
-     */
-    itemtypes: [
-        "class",
-        "subclass",
-        "race",
-        "background",
-        "feat",
-        "items",
-        "spell",
-        "spelllist",
-        "monster",
-    ],
+    /** The content types the module manages, in tab order */
+    itemtypes: ["class", "subclass", "race", "background", "feat", "items", "spell", "spelllist", "monster", "vehicle", "facility"],
 
-    /**
-     * Configuration of the 'item' type management
-     */
-    items : {
+    class: contentType("class", {
+        label: "DCM.Type.Classes",
+        icon: "systems/dnd5e/icons/svg/items/class.svg",
+        enabled: "filterClasses",
+        legacy: legacyKeys("classSources", "classes", "previousClassSelections")
+    }),
+
+    subclass: contentType("subclass", {
+        label: "DCM.Type.Subclasses",
+        icon: "systems/dnd5e/icons/svg/items/subclass.svg",
+        enabled: "filtersubClasses",
+        legacy: legacyKeys("subclassSources", "subclasses", "previousSubclassSelections"),
+        groups: groups({groupLabel: "DCM.Group.Class", valuePath: "metadata"})
+    }),
+
+    race: contentType("race", {
+        label: "DCM.Type.Species",
+        icon: "systems/dnd5e/icons/svg/items/race.svg",
+        enabled: "filterSpecies",
+        legacy: legacyKeys("speciesSources", "species", "previousSpeciesSelections")
+    }),
+
+    background: contentType("background", {
+        label: "DCM.Type.Backgrounds",
+        icon: "systems/dnd5e/icons/svg/items/background.svg",
+        enabled: "filterBackgrounds",
+        legacy: legacyKeys("backgroundSources", "backgrounds", "previousBackgroundSelections")
+    }),
+
+    feat: contentType("feat", {
+        label: "DCM.Type.Feats",
+        icon: "systems/dnd5e/icons/svg/items/feature.svg",
+        enabled: "filterFeats",
+        legacy: legacyKeys("featSources", "feats", "previousFeatSelections"),
+        groups: groups({groupLabel: "DCM.Group.FeatType", valuePath: "metadata"})
+    }),
+
+    items: contentType("items", {
         label: "DCM.Type.Items",
-        metadataLabel: "DCM.Metadata.Type",
         icon: "systems/dnd5e/icons/svg/items/container.svg",
-        sources: "itemSources",
-        content: "items",
-        previousContentSelections: "previousItemSelections",
         enabled: "filterItems",
-        type: "Item",
-        subtype: "items",
-        item_subtypes: ["container", "consumable", "equipment", "loot", "tattoo", "tool", "weapon"],
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Type", valuePath: "metadata"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
+        subtypes: ["container", "consumable", "equipment", "loot", "tool", "weapon"],
+        legacy: legacyKeys("itemSources", "items", "previousItemSelections"),
+        groups: groups({groupLabel: "DCM.Group.Type", valuePath: "metadata"})
+    }),
 
-    spell : {
+    spell: contentType("spell", {
         label: "DCM.Type.Spells",
-        metadataLabel: "DCM.Metadata.LevelSchool",
         icon: "systems/dnd5e/icons/svg/items/spell.svg",
-        sources: "spellSources",
-        content: "spells",
-        previousContentSelections: "previousSpellSelections",
         enabled: "filterSpells",
-        type: "Item",
-        subtype: "spell",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
+        legacy: legacyKeys("spellSources", "spells", "previousSpellSelections"),
+        groups: groups(
             {groupLabel: "DCM.Group.School", valuePath: "school"},
-            {groupLabel: "DCM.Group.SpellLevel", valuePath: "levelInt", itemLabelPath: "level"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
+            {groupLabel: "DCM.Group.SpellLevel", valuePath: "levelInt", itemLabelPath: "level"}
+        )
+    }),
 
-    spelllist: {
-        label: "DCM.Type.SpellLists",
-        metadataLabel: "DCM.Metadata.Class",
-        icon: "systems/dnd5e/icons/svg/item-grant.svg",
-        sources: "spellListSources",
-        content: "spellLists",
-        previousContentSelections: "previousSpellListSelections",
-        enabled: "filterSpellLists",
+    spelllist: contentType("spelllist", {
         type: "JournalEntry",
-        subtype: "spells",
+        subtypes: ["spells"],
+        label: "DCM.Type.SpellLists",
+        icon: "systems/dnd5e/icons/svg/item-grant.svg",
+        enabled: "filterSpellLists",
+        legacy: legacyKeys("spellListSources", "spellLists", "previousSpellListSelections"),
         groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
+            {...GROUP.module},
+            {...GROUP.compendium},
             {groupLabel: "DCM.Group.Journal", valuePath: "source", itemLabelPath: "sourceName"},
             {groupLabel: "DCM.Group.Class", valuePath: "metadata"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
+            {...GROUP.name}
         ]
-    },
+    }),
 
-    class: {
-        label: "DCM.Type.Classes",
-        metadataLabel: "",
-        icon: "systems/dnd5e/icons/svg/items/class.svg",
-        sources: "classSources",
-        content: "classes",
-        previousContentSelections: "previousClassSelections",
-        enabled: "filterClasses",
-        type: "Item",
-        subtype: "class",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
-
-    subclass: {
-        label: "DCM.Type.Subclasses",
-        metadataLabel: "DCM.Metadata.Class",
-        icon: "systems/dnd5e/icons/svg/items/subclass.svg",
-        sources: "subclassSources",
-        content: "subclasses",
-        previousContentSelections: "previousSubclassSelections",
-        enabled: "filtersubClasses", // Persisted setting key — do not rename without migration
-        type: "Item",
-        subtype: "subclass",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Class", valuePath: "metadata"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
-
-    feat: {
-        label: "DCM.Type.Feats",
-        metadataLabel: "DCM.Metadata.FeatType",
-        icon: "systems/dnd5e/icons/svg/items/feature.svg",
-        sources: "featSources",
-        content: "feats",
-        previousContentSelections: "previousFeatSelections",
-        enabled: "filterFeats",
-        type: "Item",
-        subtype: "feat",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.FeatType", valuePath: "metadata"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
-
-    race: {
-        label: "DCM.Type.Species",
-        metadataLabel: "",
-        icon: "systems/dnd5e/icons/svg/items/race.svg",
-        sources: "speciesSources",
-        content: "species",
-        previousContentSelections: "previousSpeciesSelections",
-        enabled: "filterSpecies",
-        type: "Item",
-        subtype: "race",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
-
-    background: {
-        label: "DCM.Type.Backgrounds",
-        metadataLabel: "",
-        icon: "systems/dnd5e/icons/svg/items/background.svg",
-        sources: "backgroundSources",
-        content: "backgrounds",
-        previousContentSelections: "previousBackgroundSelections",
-        enabled: "filterBackgrounds",
-        type: "Item",
-        subtype: "background",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
-
-    monster: {
-        label: "DCM.Type.Monsters",
-        metadataLabel: "",
-        icon: "systems/dnd5e/icons/svg/monster.svg",
-        sources: "monsterSources",
-        content: "monsters",
-        previousContentSelections: "previousMonsterSelections",
-        enabled: "filterMonsters",
+    monster: contentType("monster", {
         type: "Actor",
-        subtype: "npc",
-        groups: [
-            {groupLabel: "DCM.Group.Module", valuePath: "module", itemLabelPath: "moduleName"},
-            {groupLabel: "DCM.Group.Compendium", valuePath: "compendium", itemLabelPath: "compendiumName"},
-            {groupLabel: "DCM.Group.Source", valuePath: "source", itemLabelPath: "sourceName"},
-            {groupLabel: "DCM.Group.Type", valuePath: "typeName"},
-            {groupLabel: "DCM.Group.Name", valuePath: "label"}
-        ]
-    },
+        subtypes: ["npc"],
+        label: "DCM.Type.Monsters",
+        icon: "systems/dnd5e/icons/svg/monster.svg",
+        enabled: "filterMonsters",
+        legacy: legacyKeys("monsterSources", "monsters", "previousMonsterSelections"),
+        groups: groups({groupLabel: "DCM.Group.Type", valuePath: "metadata"})
+    }),
 
-    lastLoadedVersion: "lastLoadedVersion",
+    vehicle: contentType("vehicle", {
+        type: "Actor",
+        label: "DCM.Type.Vehicles",
+        icon: "systems/dnd5e/icons/svg/actors/vehicle.svg",
+        enabled: "filterVehicles"
+    }),
+
+    facility: contentType("facility", {
+        label: "DCM.Type.Facilities",
+        icon: "systems/dnd5e/icons/svg/items/facility.svg",
+        enabled: "filterFacilities",
+        groups: groups(
+            {groupLabel: "DCM.Group.Type", valuePath: "facilityType"},
+            {groupLabel: "DCM.Group.Level", valuePath: "levelInt", itemLabelPath: "level"}
+        )
+    }),
+
+    dataVersion: "dataVersion",
+    notifyNewContent: "notifyNewContent",
     filterQuickInsert: "filterQuickInsert",
     filterSpotlight: "filterSpotlight",
     filterHeromancer: "filterHeromancer",
@@ -208,7 +148,7 @@ export const SETTINGS = {
 }
 
 /**
- * Replaces the i18n keys in SETTINGS (type labels, metadata column labels, grouping labels) with their
+ * Replaces the i18n keys in SETTINGS (type and grouping labels) with their
  * translations. Called once from the i18nInit hook; everything that displays these labels runs later.
  */
 export function localizeSettingLabels() {
@@ -216,7 +156,6 @@ export function localizeSettingLabels() {
     for (const type of SETTINGS.itemtypes) {
         const config = SETTINGS[type];
         config.label = loc(config.label);
-        config.metadataLabel = loc(config.metadataLabel);
         for (const group of config.groups ?? []) group.groupLabel = loc(group.groupLabel);
     }
 }
@@ -264,9 +203,19 @@ export function getSetting(path) {
  * on its way, later values are merged into one queued write that sends the newest value.
  * @param {string} path - The path of the setting
  * @param {*} value - The value of the setting
+ * @param {object} [options]
+ * @param {boolean} [options.rethrow=false] - Reject when the write fails, instead of only reporting it
  * @returns {Promise<void>} Resolves once the server has stored this value (or a newer one)
  */
-export function setSetting(path, value) {
+export function setSetting(path, value, { rethrow = false } = {}) {
+    const done = queueSetting(path, value);
+    if (!rethrow) return done.then(() => {});
+    return done.then(ok => {
+        if (ok === false) throw new Error(`Setting "${path}" could not be saved`);
+    });
+}
+
+function queueSetting(path, value) {
     if (!canModifySettings()) {
         console.debug(`${MODULE_LABEL} | Skipped setting "${path}": user lacks the SETTINGS_MODIFY permission`);
         return Promise.resolve();
@@ -321,19 +270,21 @@ function sendWrite(path, state, value) {
  * @param {string} path - The path of the setting
  * @param {object} state - The pending write state for this path
  * @param {Promise} result - The server write
- * @returns {Promise<void>} Never rejects
+ * @returns {Promise<boolean>} False if the write failed; never rejects
  */
 function trackWrite(path, state, result) {
     state.inFlight = result
-        .then(() => {}, err => {
+        .then(() => true, err => {
             console.error(`${MODULE_LABEL} | Failed to save setting "${path}"`, err);
             ui.notifications?.error(game.i18n.format("DCM.Notify.SaveFailed", { module: MODULE_LABEL }));
+            return false;
         })
-        .then(() => {
+        .then(ok => {
             // A write queued meanwhile registered on inFlight, so state.next is already set here
             if (!state.next && pendingWrites.get(path) === state) {
                 pendingWrites.delete(path);
             }
+            return ok;
         });
     return state.inFlight;
 }

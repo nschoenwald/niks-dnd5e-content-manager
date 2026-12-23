@@ -1,232 +1,119 @@
+import { index } from "../index.mjs";
+import { warn } from "../lib.mjs";
 import { MODULE_NAME } from "../settings.mjs"
 import { getOverrideCompendium } from "./override-compendium.mjs"
 
 /**
- * Retrieves all item UUIDs of a specified type from a single pack.
- * Applies special filtering to handle feats
- *
- * @param {string} type - The type of items to retrieve.
- * @param {strimg} pack - The pack to retrieve items from 
- * @returns {Promise<string[]>} An array of item UUIDs of the specified type.
+ * Loads the items players may use, with one request per compendium.
+ * @param {string} type  Content type.
+ * @returns {Promise<Item5e[]>} Sorted by name.
  */
-async function getItemsFromPack(type, pack) {
-    if (type === 'feat') {
-        return await pack.getIndex(
-            {fields: new Set(["uuid", "system.type.value"])}
-        )
-        .then(
-            index =>  index.filter(d => d.system.type?.value === type)
-                .map(d => d.uuid)
-        )
-    }
-    return await pack.index.filter(d => d.type === type).map(item => item.uuid)
+export async function loadAllowedItems(type) {
+    const uuids = await index.listAllowed(type);
+    const documents = await dnd5e.utils.bulkFromUuid(uuids);
+    const items = uuids.map(uuid => documents.get(uuid) ?? warn(`${uuid} not found, left out of the handbook`));
+    return items.filter(i => i).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
 }
 
 /**
- * Retrieves all item UUIDs of a specified type from the game packs.
- *
- * @param {string} type - The type of items to retrieve.
- * @returns {string[]} An array of item UUIDs of the specified type.
+ * Creates a handbook journal with all its pages in one request. A journal made earlier for the same type and folder is
+ * replaced, whatever its name, so a handbook created in another language isn't duplicated.
+ * @param {object} data
+ * @param {string} data.title
+ * @param {string} data.type       Content type, stored in a flag.
+ * @param {Folder} data.folder
+ * @param {string} [data.sheet]    Journal sheet class; empty for the default.
+ * @param {object[]} data.pages    Page data in reading order.
+ * @returns {Promise<JournalEntry>}
  */
-export async function getAllItems(type) {
-    return (await Promise.all(game.packs.filter(p => p.metadata.type === "Item")
-        .map(
-            async (p) => await getItemsFromPack(type, p)
-        ))).flat()
-}
-
-
-/**
- * Creates a new journal entry with the specified title, sheet, journal type, and folder.
- * If a journal entry with the same name and type already exists in the specified folder, it will be deleted first.
- *
- * @param {string} title - The title of the journal entry.
- * @param {string} sheet - The sheet class to be used for the journal entry.
- * @param {string} journalType - The type of the journal entry.
- * @param {Folder|null} [folder=null] - The folder in which to create the journal entry. If null, the journal entry will be created in the root folder.
- * @returns {Promise<JournalEntry|null>} - The newly created journal entry, or null if creation failed.
- */
-export async function makeJournal(title, sheet, journalType, folder=null) {
-
-
-    //Delete existing journal if present
-    // Matched by folder and DCM journal type only (one journal per type and folder), not by name, so a
-    // handbook made in another language is still replaced instead of duplicated.
-    const existingJournal = game.journal.filter(p => p.folder?.uuid === folder?.uuid 
-        && p.flags.dcm?.journalType === journalType
-    )
-    if (existingJournal.length > 0) {
-        await existingJournal[0].delete()
-    } 
-
-    //Create JournalData with flag to indicate we made it
-    const journalData = {
+export async function createHandbookJournal({ title, type, folder, sheet, pages }) {
+    const previous = game.journal.filter(j => j.folder?.id === folder.id && j.flags.dcm?.journalType === type);
+    const journal = await JournalEntry.implementation.create({
         name: title,
         folder: folder.id,
-        permission: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
-        flags: {
-            core: {
-                sheetClass: sheet
-            },
-            dcm: {
-                journalType: journalType
-            }
-        },
-    };
-
-    //Create journal
-    const newJournal = await JournalEntry.create(journalData)
-    if (!newJournal) {
-        ui.notifications.error(game.i18n.localize("DCM.Handbook.JournalCreateFailed"));
-        return;
-    }
-    return newJournal;
+        ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+        flags: { ...(sheet ? { core: { sheetClass: sheet } } : {}), dcm: { journalType: type } },
+        pages: pages.map((page, i) => ({ ...page, sort: (i + 1) * CONST.SORT_INTEGER_DENSITY }))
+    }, { keepEmbeddedIds: true });
+    if (!journal) throw new Error(game.i18n.localize("DCM.Handbook.JournalCreateFailed"));
+    // Only once the new one exists, so a failure never leaves the players without a handbook
+    if (previous.length) await JournalEntry.implementation.deleteDocuments(previous.map(j => j.id));
+    return journal;
 }
 
-/**
- * Creates a basic page object with a title and content.
- *
- * @param {string} title - The title of the page.
- * @param {string} content - The content of the page.
- * @param {number|null} [level=null] - The level of the title (optional).
- * @param {number|null} [sort=null] - The sort order of the page (optional).
- * @returns {Object} The page object.
- */
-export function makePage(title, content, level=null, sort=null) {
+/** Creates the data of a text page. Its ID is known right away, so other pages can link to it. */
+export function makePage(name, content, level = 1) {
     return {
         _id: foundry.utils.randomID(),
-        name: title,
-        text: {content: content},
-        title: {level},
-        sort: sort
+        name,
+        type: "text",
+        title: { show: true, level },
+        text: { content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }
     };
 }
 
 /**
- * Creates a spell page object.
- *
- * @param {string} title - The title of the spell page.
- * @param {string[]} spells - An array of spell UUIDs.
- * @param {number} level - The spell level.
- * @param {number|null} [sort=null] - The sort order.
- * @returns {Object} A promise that resolves to the spell page object.
+ * Creates the data of a spell list page.
+ * @param {string} name
+ * @param {string[]} spells       Spell UUIDs.
+ * @param {number} level          Title level.
+ * @param {string} [identifier]   Class the list belongs to; without one it's a general list.
  */
-export function makeSpellPage(title, spells, level, sort=null) {
+export function makeSpellPage(name, spells, level, identifier = "") {
     return {
         _id: foundry.utils.randomID(),
-        name: title,
+        name,
         type: "spells",
-        sort: sort,
-        title: {level :level},
-        system: {
-            grouping: "level",
-            identifier: "classIdentifier",
-            type: "class",
-            spells: spells
-        }
-    }
+        title: { show: true, level },
+        system: { grouping: "level", identifier, type: identifier ? "class" : "other", spells }
+    };
 }
 
-
-/**
- * Adds pages to a journal entry.
- *
- * @param {JournalEntry} journal - The journal entry to which pages will be added.
- * @param {Array<Object>} pages - An array of page objects to be added to the journal entry.
- * @returns {Promise<Array<JournalEntryPage>>} A promise that resolves to an array of the newly created journal entry pages.
- */
-export async function addPages(journal, pages) {
-    const embeddedPages = []
-    for (const p of pages) {
-        embeddedPages.push((await journal.createEmbeddedDocuments("JournalEntryPage", [p]))[0])
-    }
-    return embeddedPages
+/** Turns an existing page into page data for a handbook. */
+export function copyPage(page, changes) {
+    return foundry.utils.mergeObject({
+        ...page.toObject(),
+        _id: foundry.utils.randomID(),
+        ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }
+    }, changes);
 }
 
+/** A link to a document or page. Relative UUIDs start with a dot. */
+export function link(uuid, name) {
+    return `@UUID[${uuid}]{${foundry.utils.escapeHTML(name)}}`;
+}
 
-/**
- * Generates an HTML table from the provided headers and rows.
- *
- * @param {string[]} headers - An array of strings representing the table headers.
- * @param {string[][]} rows - A 2D array of strings representing the table rows.
- * @returns {string} - A string containing the HTML representation of the table.
- */
+/** Generates an HTML table. */
 export function htmlTable(headers, rows) {
-    const toElement = (element, h) => `<${element}>${h}</${element}>`
-
-    const htmlRows = []
-    htmlRows.push(
-        toElement("tr", headers.map(h => toElement("th", h)).join(""))
-    )
-    
-    rows.forEach(r => {
-        htmlRows.push(
-            toElement("tr", r.map(entry => toElement("td", entry)).join(""))
-        )
-    })
-
-    return toElement("table", htmlRows.join("\n"))
+    const row = (tag, cells) => `<tr>${cells.map(c => `<${tag}>${c}</${tag}>`).join("")}</tr>`;
+    return `<table>${row("th", headers)}${rows.map(r => row("td", r)).join("\n")}</table>`;
 }
 
+const OVERRIDE_FLAG = "overrideType";
 
-/**
- * Retrieves premade journal pages from a specific compendium based on the provided document type.
- *
- * @async
- * @param {string} document_type - The type of document to search for in the compendium.
- * @returns {Map<string, Object>} A map of journal page names (in lowercase) to their corresponding page objects.
- *                                Returns an empty map if no matching journal is found.
- */
-export async function getPremadeJournalPages(document_type) {
-    const targetCompendium = getOverrideCompendium();
-    
-    if(!targetCompendium) {
-        return new Map();
-    }
-    
-    if (document_type.toLowerCase() === 'race') {
-        document_type = 'species'
-    }
+/** English journal names, for override compendiums made by hand or before the flag existed. */
+const OVERRIDE_NAMES = { class: ["class", "classes"], background: ["background", "backgrounds"], race: ["species", "race"] };
 
-    const targetJournalIndex = targetCompendium.index.find(j => j.name.toLowerCase() === document_type.toLowerCase())
-    if (!targetJournalIndex) {
-        return new Map()
-    }
-
-    return new Map(
-        (await targetCompendium.getDocument(targetJournalIndex._id))
-            .pages.map(p => [p.name.toLowerCase(), p])
-    )
+/** Creates the data of an empty journal for override pages. */
+export function makeOverrideJournal(type, name) {
+    return { name, flags: { [MODULE_NAME]: { [OVERRIDE_FLAG]: type } } };
 }
 
 /**
- * Searches for an item in a map of premade journal pages by its ID or name.
- *
- * @param {Map<string, any>} pageMap - A map where keys are item IDs or names (in lowercase) 
- *                                     and values are the corresponding journal page data.
- * @param {Object} item - The item to search for in the map.
- * @param {string} item.id - The unique identifier of the item.
- * @param {string} item.name - The name of the item.
- * @returns {Object|null} - The journal page data associated with the item if found, or `null` if not found.
+ * Reads the pages of the override compendium. Pages in the journal meant for the type win over pages elsewhere, so
+ * the journals can be named in any language.
+ * @param {string} type  Content type.
+ * @returns {Promise<Map<string, JournalEntryPage>>} By lower-case page name, which is an item's name, ID or UUID.
  */
-export function itemInPremadeJournalPages(pageMap, item) {
-    let page = pageMap.get(item.uuid.toLowerCase())
+export async function getOverridePages(type) {
+    const journals = await getOverrideCompendium()?.getDocuments() ?? [];
+    const isForType = journal => (journal.flags[MODULE_NAME]?.[OVERRIDE_FLAG] === type)
+        || OVERRIDE_NAMES[type]?.includes(journal.name.toLowerCase());
+    return new Map([...journals].sort((a, b) => isForType(a) - isForType(b))
+        .flatMap(j => j.pages.map(p => [p.name.trim().toLowerCase(), p])));
+}
 
-    if (!page) {
-        page = pageMap.get(item.id.toLowerCase())
-    }
-
-    if (!page) {
-        page = pageMap.get(item.name.toLowerCase())
-    }
-
-    if (page) {
-        page = foundry.utils.duplicate(page);
-        page.name = item.name
-        page.title.level = 1
-        page.sort = null
-        return page
-    }
-
-    return null
+/** The override page for an item, if there is one. */
+export function findOverridePage(pages, item) {
+    return pages.get(item.uuid.toLowerCase()) ?? pages.get(item.id.toLowerCase()) ?? pages.get(item.name.toLowerCase());
 }

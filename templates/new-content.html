@@ -1,0 +1,48 @@
+<section class="new-content">
+    {{#if types.length}}
+    <p class="hint">{{ localize "DCM.NewContent.Intro" }}</p>
+    {{#each types}}
+    <fieldset class="card">
+        <legend><dnd5e-icon src="{{ icon }}"></dnd5e-icon> {{ label }}</legend>
+
+        {{#each packs}}
+        <div class="new-pack">
+            <span class="title">{{ label }} <span class="count">({{ count }})</span></span>
+            <span class="module">{{ localize "DCM.NewContent.NewCompendium" module=module }}</span>
+            <select name="pack|{{ ../type }}|{{ id }}" aria-label="{{ label }}">
+                <option value="hide">{{ localize "DCM.NewContent.Choice.Hide" }}</option>
+                <option value="all">{{ localize "DCM.NewContent.Choice.All" }}</option>
+                <option value="pick">{{ localize "DCM.NewContent.Choice.Pick" }}</option>
+            </select>
+        </div>
+        {{/each}}
+
+        {{#each sources}}
+        <div class="new-entries">
+            <label class="checkbox source-label">
+                <input type="checkbox" checked data-toggle-all>
+                <span class="title">{{ label }}</span> <span class="module">{{ module }}</span>
+            </label>
+            <ul class="unlist">
+                {{#each entries}}
+                <li>
+                    <label class="checkbox">
+                        <input type="checkbox" name="{{ uuid }}" data-entry {{ checked checked }}>
+                        <img src="{{ img }}" width="24" height="24" loading="lazy" decoding="async" alt="">
+                        <span>{{ name }}</span>
+                    </label>
+                    <button type="button" class="unbutton" data-action="openItem" data-id="{{ uuid }}"
+                            aria-label="{{ localize 'DCM.NewContent.Open' }}" data-tooltip="{{ localize 'DCM.NewContent.Open' }}">
+                        <i class="fas fa-up-right-from-square" inert></i>
+                    </button>
+                </li>
+                {{/each}}
+            </ul>
+        </div>
+        {{/each}}
+    </fieldset>
+    {{/each}}
+    {{else}}
+    <p class="empty">{{ localize "DCM.NewContent.None" }}</p>
+    {{/if}}
+</section>

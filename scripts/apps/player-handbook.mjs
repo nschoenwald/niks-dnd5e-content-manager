@@ -1,123 +1,79 @@
-import { MODULE_NAME, getSetting, setSetting, SETTINGS } from "../settings.mjs";
-import { log } from "../lib.mjs";
 import { createHandbooks } from "../presentation/create-handbook.mjs";
-import { CheckboxElement } from "../elements/checkbox.mjs";
+import { getOverrideCompendium } from "../presentation/override-compendium.mjs";
+import { getSetting, MODULE_NAME, setSetting, SETTINGS } from "../settings.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
 
-/**
- * A FoundryVTT application for creating Player Handbooks containing allowed content.
- * Extends ApplicationV2 with Handlebars mixing for template support.
- */
+/** Creates journals for players with the allowed content. */
 export class PlayerHandbookMenu extends HandlebarsApplicationMixin(ApplicationV2) {
-
     static DEFAULT_OPTIONS = {
-            tag: "form",
-            window: {
-                title: "DCM.Handbook.Title",
-                icon: null,
-                resizeable: true
-            },
-            form: {
-                handler: PlayerHandbookMenu.submitHandler,
-                submitOnChange: false,
-                closeOnSubmit: true
-            },
-            position: {
-                width: 800,
-                height: "auto"
-              },
-            id: 'dcm-player-handbook',
-            classes: ["dcm dnd5e2 handbook-config"],
-            resizable: false,
-    }
-
-    /**
-     * Creates a button for the Compendium Sidebar that opens the handbook creator
-     * @static
-     * @returns {HTMLButtonElement} The created button element
-     */
-    static createSidebarButton() {
-        const button = document.createElement("button");
-        
-        button.classList.add("player-handbook-button");
-        button.setAttribute("data-tooltip", game.i18n.localize("DCM.Handbook.SidebarTooltip"));
-        button.setAttribute("aria-label", game.i18n.localize("DCM.Handbook.SidebarTooltip"));
-        button.type = "button";
-        button.innerHTML = '<i class="fas fa-book-sparkles" inert></i>';
-        
-        button.addEventListener("click", event => {
-            (new PlayerHandbookMenu()).render({ force: true });
-        });
-        
-        return button;
-    }
-
+        id: "dcm-player-handbook",
+        tag: "form",
+        classes: ["dcm", "dnd5e2", "handbook-config"],
+        window: { title: "DCM.Handbook.Title", icon: "fas fa-book-sparkles", resizable: true, contentClasses: ["standard-form"] },
+        form: { handler: PlayerHandbookMenu.#onSubmit, closeOnSubmit: true },
+        position: { width: 800, height: "auto" }
+    };
 
     static PARTS = {
-        enable: {
-            template: `modules/${MODULE_NAME}/templates/ph.html`
-        },
-        footer: {
-            template: "templates/generic/form-footer.hbs"
-          }
+        options: { template: `modules/${MODULE_NAME}/templates/ph.html`, scrollable: [""] },
+        footer: { template: "templates/generic/form-footer.hbs" }
+    };
+
+    /** Whether journals are being created right now. */
+    static #busy = false;
+
+    /** Opens the window, or brings it to the front if it is already open. */
+    static open() {
+        return (foundry.applications.instances.get(this.DEFAULT_OPTIONS.id) ?? new this()).render({ force: true });
     }
 
-    /**
-     * Handles form submission and creates handbooks based on selected options
-     * @static
-     * @param {Event} event - The form submission event
-     * @param {HTMLFormElement} form - The form element
-     * @param {FormData} formData - The processed form data
-     */
-    static async submitHandler(event, form, formData) {
-        const options = formData.object;
-
-        if (!options.folderTitle) {
-            options.folderTitle = getSetting(SETTINGS.playerHandbookOptions).folderTitle;
+    static async #onSubmit(event, form, formData) {
+        if (PlayerHandbookMenu.#busy) return;
+        PlayerHandbookMenu.#busy = true;
+        // A disabled checkbox isn't part of the form data: keep its last value
+        const options = { ...getSetting(SETTINGS.playerHandbookOptions), ...formData.object };
+        options.folderTitle = options.folderTitle?.trim() ?? "";
+        const button = form.querySelector("button[type=submit]");
+        if (button) button.disabled = true;
+        const notice = ui.notifications.info(game.i18n.localize("DCM.Handbook.Creating"), { permanent: true });
+        try {
+            await setSetting(SETTINGS.playerHandbookOptions, options);
+            await createHandbooks(options);
+        } finally {
+            ui.notifications.remove(notice);
+            PlayerHandbookMenu.#busy = false;
         }
-
-        // Ensure things get set to false rather then undefined if not selected
-        Object.keys(options)
-            .filter(k => options[k] === undefined)
-            .forEach(k => options[k] = false)
-
-        setSetting(SETTINGS.playerHandbookOptions, options)
-        createHandbooks(options)
     }
 
-    /**
-     * Prepares the context data used to render the template
-     * @param {Object} options - Application options
-     * @returns {Object} The prepared context object
-     * @override
-     */
+    /** @override */
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
-        
-        // Configure submit button
-        context.buttons = [{
-            type: "submit",
-            icon: "fas fa-write",
-            label: "DCM.Handbook.Create"
-        }];
+        const saved = getSetting(SETTINGS.playerHandbookOptions);
+        const toggle = (name, label, hint) => ({ name, label, hint, checked: !!saved[name] });
 
-        // Set default options for handbook content
-        context.options = getSetting(SETTINGS.playerHandbookOptions)
-        context.noOverrideSet = getSetting(SETTINGS.overrideCompendium) === "none"
-        context.defaultFolderTitle = game.i18n.localize("DCM.Handbook.DefaultFolderTitle")
-        context.speciesLabel = SETTINGS.race.label
-
-        // Prepare journal style options
-        context.styleOptions = [
-            { value: null, label: game.i18n.localize("DCM.Handbook.DefaultStyle"), selected: true },
-            ...Object.keys(CONFIG.JournalEntry.sheetClasses.base).map(k => ({
-                value: k,
-                label: game.i18n.localize(CONFIG.JournalEntry.sheetClasses.base[k].label),
-                selected: k === context.options.styleOption
-            }))
+        context.content = [
+            toggle("class", SETTINGS.class.label, "DCM.Handbook.ClassesHint"),
+            toggle("races", SETTINGS.race.label),
+            toggle("backgrounds", SETTINGS.background.label),
+            toggle("feats", SETTINGS.feat.label),
+            toggle("spells", SETTINGS.spell.label)
         ];
-
+        const noOverride = !getOverrideCompendium();
+        context.pages = [
+            toggle("existingPages", "DCM.Handbook.ExistingPages", "DCM.Handbook.ExistingPagesHint"),
+            {
+                ...toggle("overridePages", "DCM.Handbook.OverridePages",
+                    noOverride ? "DCM.Handbook.NoOverrideHint" : "DCM.Handbook.OverridePagesHint"),
+                disabled: noOverride
+            }
+        ];
+        context.folderTitle = saved.folderTitle;
+        context.styles = [
+            { value: "", label: "DCM.Handbook.DefaultStyle" },
+            ...Object.entries(CONFIG.JournalEntry.sheetClasses.base).map(([value, { label }]) => ({ value, label }))
+        ].map(s => ({ ...s, selected: s.value === (saved.styleOption ?? "") }));
+        context.buttons = [{ type: "submit", icon: "fas fa-book-sparkles", label: "DCM.Handbook.Create" }];
         return context;
     }
 }

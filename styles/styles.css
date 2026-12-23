@@ -1,675 +1,374 @@
 /* ==========================================================================
-   DnD5e Content Manager (DCM) Styles
+   Nik's DnD Content Manager
+   Colours come from the variables below, so every light/dark combination of the core settings works.
    ========================================================================== */
 
-/* Base Dialog Styles
+.dcm {
+  --dcm-accent: var(--dnd5e-color-gold, #9f9275);
+  --dcm-panel: var(--dnd5e-background-card);
+}
+
+/* Selection windows
    ========================================================================== */
-   .dcm.dnd5e2.dialog-lg.compendium-browser {
-    padding-bottom: 0;
-    margin-bottom: 0;
-  }
-  
-  /* Window Header Styles
-     ========================================================================== */
-  .dcm.selector .window-header {
-    padding-left: 2em;
-  }
-  
-  .dcm.selector .window-header .window-icon::before {
+
+.dcm.selector {
+  min-width: 640px;
+  min-height: 360px;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.dcm.selector .window-header {
+  padding-left: 2em;
+
+  .window-icon::before {
     margin-top: 10px;
     margin-left: -35px;
     font-size: large;
-    color: var(--dnd5e-color-gold);
+    color: var(--dcm-accent);
   }
-  
-  .dcm.selector .window-header h1.window-title {
+
+  h1.window-title {
     visibility: visible;
     font-size: x-large;
     text-align: center;
     color: var(--color-text-primary);
   }
-  
-  /* Operation Dialog
-     ========================================================================== */
-  .dcm .operation-dialog {
+}
+
+.dcm.selector .window-content {
+  display: grid;
+  grid-template: "sidebar results" minmax(0, 1fr) / 230px minmax(0, 1fr) !important;
+  height: 100%;
+  min-height: 0;
+}
+
+.dcm.selector .sidebar {
+  grid-area: sidebar;
+  width: 230px;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+
+  .title, .filter-title { font-family: var(--dnd5e-font-roboto-slab); }
+  li.active .title { text-decoration: underline; }
+
+  .pack.control {
+    width: 100%;
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-    background: var(--background);
-    padding: 1em;
-  }
-  
-  /* Main Content Sections
-     ========================================================================== */
-  .dcm .packs-section {
-    max-width: 680px;
-    margin: 0.5em 0.5em 1.5em 0.5em;
-    padding: 0;
-    padding-top: 0.5em;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5em;
+    --icon-size: 1.25em;
   }
 
-  .dcm .packs-section legend {
+  .filter-element {
+    margin: 1em 0;
+    search, search > input[type="text"] { height: 2em; }
+  }
+
+  .multi-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25em;
+    margin: 0 0 1em;
+
+    multi-select { width: 100%; }
+    .tags.input-element-tags { justify-content: flex-start; }
+    multi-select select { width: 100%; height: 2em; }
+  }
+
+  .filter-list { margin-top: 0.3em; }
+}
+
+.dcm dnd5e-icon { --icon-fill: var(--dcm-accent); }
+
+.dcm .filter {
+  margin: 1em 0.2em;
+  padding: 0.5em;
+  background: var(--dcm-panel);
+  box-shadow: 0 0 5px var(--dnd5e-shadow-15);
+}
+
+.dcm .filter.note {
+  text-align: center;
+  border: thin solid var(--dcm-accent);
+
+  p { margin: 0.2em 0; }
+  button { width: auto; margin: 0.5em auto 0; }
+}
+
+.dcm :is(.pack-selector, .content-selector) {
+  grid-area: results;
+  min-height: 0;
+  height: 100%;
+  padding: 0.5em 1em 1em 0.5em;
+  overflow: hidden auto;
+
+  [hidden] { display: none !important; }
+}
+
+.dcm .packs-section {
+  min-width: 0;
+  margin: 0.5em 0.5em 1.5em;
+  padding: 0.5em 0 0;
+
+  > legend {
     margin-left: 1em;
-  }
-  
-  /* Source Title Layout
-     ----------------- */
-  .dcm .source-title-row {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-  }
-  
-  .dcm .source-title-row .title {
-    font-size: large;
-    width: 200px;
-  }
-  
-  /* Toggle Controls
-     ----------------- */
-  .dcm .enabled-toggle {
-    display: flex;
-    gap: 2em;
-    width: 100%;
-    z-index: 1;
-    justify-content: right;
-    font-family: var(--dnd5e-font-roboto-condensed);
-  }
-  
-  .dcm .enabled-toggle dcm-slide-toggle {
-    --slide-toggle-track-color-unchecked: var(--dnd5e-background-25);
-    --slide-toggle-track-color-checked: var(--dnd5e-color-gold);
-  }
-  
-  /* Filter and Layout Elements
-     ========================================================================== */
-  .dcm .filter.note {
-    text-align: center;
-    border-style: solid;
-    border-color: var(--dnd5e-color-gold);
-    border-width: thin;
-  }
-  
-  .dcm fieldset.packs-section > legend {
     font-size: var(--font-size-15);
     background: var(--dnd5e-background-card);
   }
-  
-  /* Window Content Grid Layout
-     ========================================================================== */
-  .dcm .window-content {
-    grid-template-columns: 230px auto !important;
-    grid-template-areas: "sidebar results" "sidebar footer" !important;
-    height: 100%;
-  }
-  
-  /* Sidebar Styles
-     ========================================================================== */
-  .dcm .sidebar {
-    width: 230px;
-    border-right-width: 2px;
-    border-right-color: black;
-  }
-  
-  .dcm .sidebar .title {
-    font-family: var(--dnd5e-font-roboto-slab);
-  }
-  
-  .dcm .sidebar li.active span {
-    text-decoration: underline;
-  }
-  
-  /* Icon Styles
-     ========================================================================== */
-  .dcm dnd5e-icon {
-    --icon-fill: var(--dnd5e-color-gold);
-  }
-  
-  .dcm dnd5e-icon .svg {
-    width: 0.1em;
-    height: 0.1em;
-  }
+}
 
-  /* Selector Components
-     ========================================================================== */
-  .dcm .pack-selector,
-  .dcm .content-selector {
-    margin: 0.5em 0 1em 0;
-    height: 740px;
-    width: 100%;
-    padding-bottom: 1em;
-    padding-right: 1em;
-    padding-left: 0.5em;
-    overflow-y: auto;
-    overflow-x: hidden;
-  }
-  
-  /* Pack List Styles
-     ----------------- */
-  .dcm .pack-list li {
-    margin-bottom: 0.6em;
-  }
-  
-  .dcm .pack-list li.active span {
-    text-decoration: underline;
-  }
-  
-  /* Filter Styles
-     ----------------- */
-  .dcm .filter {
-    margin: 1em 0.2em;
-    width: 100%;
-    padding: 0.5em;
-    box-shadow: 0px 0px 5px var(--dnd5e-shadow-15);
-  }
-  
-  .dcm .filter .filter-title {
-    font-family: var(--dnd5e-font-roboto-slab);
-  }
-  
-  .dcm .filter .filter-list {
-    margin-top: 0.3em;
-  }
-  
-  /* Pack Controls
-     ----------------- */
-  .dcm .pack.control {
-    width: 100%;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5em;
-    vertical-align: middle;
-  }
-  
-  .dcm .pack.control .title {
-    vertical-align: middle;
-  }
+.dcm label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  cursor: pointer;
 
-  .dcm .window-content .sidebar {
-    height: 640px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
+  input[type="checkbox"] { flex: none; }
+  &:has(input:disabled) { cursor: default; }
+}
 
-  .dcm .content-selector .window-content .sidebar {
-    height: 740px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
+/* Source Selector
+   ----------------- */
 
-  .dcm .window-content .sidebar {
-    height: 740px;
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-  
-  
-  /* Compendium List Styles
-     ========================================================================== */
-  .dcm .compendium-row-label {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    padding-right: 1em;
-  }
+.dcm .source-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
 
-  .dcm .compendium-list-row:hover .compendium-row-label .title {
-    text-shadow: 0px 0px 4px var(--dnd5e-color-gold);
-  }
-/* 
-  .dcm .compendium-list-row:hover:not(.all):not(.header-row) {
-    border: 1px dotted var(--dnd5e-color-gold)
-  } */
-/* 
-  .dcm .compendium-list-row:hover img.compendium-icon {
-    box-shadow: 0px 0px 6px var(--dnd5e-color-gold);
-  } */
-  
-  .dcm li.compendium-list-row {
-    min-height: 2.5em;
-    padding-top: 0.1em;
-    padding-bottom: 0.1em;
-    padding-left: 0.5em;
-    padding-right: 0.5em;
-    border-bottom: var(--dnd5e-border-dotted);
-  }
-  
-  .dcm li.compendium-list-row.all {
-    height: 2.5em;
-    padding-left: 1em;
-    padding-right: 1em;
-  }
+  .title { font-size: large; margin: 0; }
+}
 
-  .dcm .compendium-list-row .name-stacked {
-    display: flex;
-    flex-direction: column;
-  }
-  .dcm .compendium-list-row  .title {
-    font-family: var(--dnd5e-font-roboto-slab);
-    font-size: var(--font-size-12);
-    font-weight: bold;
-    line-height: none;
-  }
-  .dcm .compendium-list-row  .subtitle {
-    font-family: var(--dnd5e-font-roboto);
-    font-size: var(--font-size-10);
-    color: var(--color-text-dark-5);
-    line-height: none;
-  }
+.dcm .enabled-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  cursor: pointer;
+  font-family: var(--dnd5e-font-roboto-condensed);
+}
 
-  .dcm li.pack-list-row {
-    min-height: 2em;
-    padding-top: 0.1em;
-    padding-bottom: 0.1em;
-    padding-left: 0.5em;
-    padding-right: 0.5em;
-  }
-  
-  .dcm li.pack-list-row.all {
-    height: 2em;
-    padding-left: 0.5em;
-    padding-right: 1em;
-    padding-top: 0.3em;
-  }
+.dcm li.pack-list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 2em;
+  padding: 0.1em 0.5em;
 
-  
-  /* Enable Options
-     ----------------- */
-  .dcm .enable-options {
-    height: 2em;
-  }
-  
-  .dcm .enable-options .compendium-checkbox {
-    flex-direction: row;
-    display: flex;
-    align-items: center;
-  }
-  
-  .dcm .enable-options .checkbox-label {
-    margin-left: 0.3em;
-    align-items: center;
-    height: 1em;
-    font-size: large;
-  }
+  &.all { font-weight: bold; }
+  .pack-toggle { flex: 1; min-width: 0; }
+  .title { overflow-wrap: anywhere; }
+  .count { color: var(--color-text-secondary); }
+  .auto-toggle { flex: none; font-size: var(--font-size-12); }
 
-  .form-fields dcm-checkbox  {
+  .hidden-in-system {
     flex: none;
+    width: 1.75em;
+    height: 1.75em;
+    color: var(--color-level-warning, #ee9b3a);
   }
+}
 
-  .dnd5e2 .standard-form .form-group.is-checkbox > .form-fields  {
-    flex: 1;
-  }
-  
-  /* Content Selector Specific Styles
-     ========================================================================== */
-  .dcm .content-selector .compendium-list-row {
-    height: 45px;
-    align-items: center;
-    display: flex;
-    flex-direction: row;
+/* Content Selector
+   ----------------- */
+
+.dcm .content-selector .compendium-list-row {
+  display: flex;
+  align-items: center;
+  height: 45px;
+  padding: 0.1em 0.5em;
+  border-bottom: var(--dnd5e-border-dotted);
+
+  &.all { height: 2.5em; padding-inline: 1em; }
+
+  &.header-row {
+    height: 2em;
+    margin-bottom: 0.5em;
+    background: var(--dcm-accent);
+    .compendium-row-label { color: var(--color-light-1, #f7f3e8); }
   }
 
   /* Skip layout and painting of rows outside the visible area (large lists) */
-  .dcm .content-selector li.compendium-list-row:not(.all):not(.header-row) {
+  &:not(.all, .header-row) {
     content-visibility: auto;
     contain-intrinsic-size: auto 45px;
   }
 
-  /* Rows and groups hidden by the search */
-  .dcm .content-selector [hidden] {
-    display: none !important;
+  &:hover .compendium-row-label .title { text-shadow: 0 0 4px var(--dcm-accent); }
+
+  .compendium-icon { width: 35px; height: 35px; margin: 2.5px; flex: none; }
+  .entity-link { flex: none; }
+  .compendium-checkbox { flex: 1; min-width: 0; margin: 2.5px; }
+
+  .title {
+    font-family: var(--dnd5e-font-roboto-slab);
+    font-size: var(--font-size-12);
+    font-weight: bold;
   }
-  
-  /* Row Components
-     ----------------- */
-  .dcm .content-selector .compendium-checkbox {
-    margin: 2.5px;
-  }
-  
-  .dcm .content-selector .compendium-icon {
-    width: 35px;
-    height: 35px;
-    margin: 2.5px;
-  }
-  
-  /* Text Layout
-     ----------------- */
-  .dcm .content-selector .left-text {
-    display: flex;
-    gap: 10px;
-    width: 260px;
-    text-overflow: ellipsis;
-  }
-  
-  .dcm .content-selector .left-text .title,
-  .dcm .content-selector .left-text .metadata {
+  .select-all { margin-right: 1em; }
+}
+
+.dcm .content-selector .compendium-row-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 0.5em;
+
+  .left-text { flex: 1.2; min-width: 0; }
+  .right-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .name-stacked { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+
+  .title, .metadata, .source, .module {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: normal;
   }
-  
-  .dcm .content-selector .left-text .title {
-    width: 300px;
-  }
-  
-  .dcm .content-selector .right-text {
+  .source, .module { flex: 1; min-width: 0; text-align: right; }
+}
+
+.dcm .packs-list.collapsed .compendium-list-row:not(.all) { display: none; }
+
+.dcm .packs-list .toggle-content-button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--color-text-primary);
+
+  &:is(:hover, :focus-visible) { box-shadow: 0 0 5px var(--dcm-accent); }
+  i { margin: 0; }
+}
+
+.dcm-new-badge {
+  padding: 0 0.4em;
+  border-radius: 3px;
+  background: var(--dcm-badge-background, #7b2d1f);
+  color: var(--dcm-badge-color, #fff);
+  font-size: 0.85em;
+}
+
+/* Review of new content
+   ========================================================================== */
+
+.dcm.dcm-new-content .new-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+
+  .empty { text-align: center; }
+  fieldset { margin-block: 0.5em; padding: 0.5em; }
+
+  legend {
     display: flex;
-    width: 260px;
-    gap: 10px;
-    justify-content: right;
-    flex-wrap: nowrap;
     align-items: center;
+    gap: 0.4em;
+    dnd5e-icon { --icon-size: 1em; }
   }
-  
-  .dcm .content-selector .right-text .source,
-  .dcm .content-selector .right-text .module {
-    width: 120px;
-    text-align: right;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+
+  .title { font-weight: bold; }
+  .count, .module { color: var(--color-text-secondary); font-size: var(--font-size-12); }
+  .new-entries + .new-entries, .new-pack + .new-entries { margin-top: 0.75em; }
+  .new-entries ul { margin: 0.25em 0 0; padding-inline-start: 1.5em; }
+
+  .new-entries li {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    label { flex: 1; min-width: 0; }
+    img { width: 24px; height: 24px; border: none; }
+    button { flex: none; width: 1.75em; height: 1.75em; }
   }
-  
-  /* Header Styles
-     ----------------- */
-  .dcm .content-selector .compendium-row-label.header-labels {
-    margin: 0 0 0 0.1em;
-    color: var(--color-text-light-1);
+
+  .new-pack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 210px;
+    align-items: center;
+    gap: 0 0.5em;
+    padding-block: 0.25em;
+    .module { grid-column: 1; }
+    select { grid-area: 1 / 2 / span 2; }
   }
-  
-  .dcm .content-selector .compendium-list-row.header-row {
-    margin: 0;
-    margin-bottom: 0.5em;
-    background: var(--dnd5e-color-gold);
-    height: 2em;
-    overflow:visible;
-  }
-  
-  /* Filter Element Styles
-     ========================================================================== */
-  .dcm .sidebar .filter-element {
-    margin: 1em 0;
-  }
-  
-  .dcm .sidebar .filter-element search,
-  .dcm .sidebar .filter-element search > input[type="text"],
-  .dcm .sidebar .filter-element search:hover,
-  .dcm .sidebar .filter-element search:focus,
-  .dcm .sidebar .filter-element search:focus-visible,
-  .dcm .sidebar .filter-element search > input[type="text"]:hover,
-  .dcm .sidebar .filter-element search > input[type="text"]:focus,
-  .dcm .sidebar .filter-element search > input[type="text"]:focus-visible {
-    height: 2em;
-  }
-  
-  /* Module filter dropdown below the search
-     ----------------- */
-  .dcm .sidebar .multi-filter {
+}
+
+/* Player Handbook window
+   ========================================================================== */
+
+.dcm.handbook-config .columns {
+  display: flex;
+  gap: 8px;
+
+  .column {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.25em;
-    margin: 0 0 1em;
-  }
-
-  .dcm .sidebar .multi-filter .filter-title {
-    font-family: var(--dnd5e-font-roboto-slab);
-  }
-
-  .dcm .sidebar .multi-filter multi-select {
-    width: 100%;
-  }
-
-  .dcm .sidebar .multi-filter .tags.input-element-tags {
-    justify-content: flex-start;
-  }
-
-  .dcm .sidebar .multi-filter multi-select select {
-    width: 100%;
-    height: 2em;
-  }
-
-  /* Search Input Focus States
-     ----------------- */
-  .dnd5e2 item-list-controls search > input[type="text"]:hover,
-  .dnd5e2 .filter-element search > input[type="text"]:hover,
-  .dnd5e2 item-list-controls search > input[type="text"]:focus-visible,
-  .dnd5e2 .filter-element search > input[type="text"]:focus-visible {
-    outline: none;
-    box-shadow: 0 0 12px var(--dnd5e-color-gold);
-  }
-  
-  /* Theme-Specific Styles
-     ========================================================================== */
-  /* Dark Theme */
-  :is(.theme-dark, .dnd5e-theme-dark) .dcm.selector .filter,
-  :is(.theme-dark, .dnd5e-theme-dark) .dcm .filter.note,
-  :is(.theme-dark, .dnd5e-theme-dark) .dcm.handbook-config .callout,
-  :is(.theme-dark, .dnd5e-theme-dark) .dcm button {
-    background: var(--dnd5e-color-blue-gray-2);
-  }
-  
-  /* Light Theme */
-  :is(.theme-light, .dnd5e-theme-light) .dcm.selector .filter,
-  :is(.theme-light, .dnd5e-theme-light) .dcm .filter.note,
-  :is(.theme-light, .dnd5e-theme-light) .dcm.handbook-config .callout {
-    background: var(--dnd5e-color-parchment);
-  }
-  
-  :is(.theme-light, .dnd5e-theme-light) .dcm.handbook-config {
-    background: 
-      url("/systems/dnd5e/ui/texture1.webp") no-repeat top center / auto 770px,
-      var(--dnd5e-color-parchment) url("/systems/dnd5e/ui/texture2.webp") no-repeat;
-  }
-  
-  /* Handbook Config Styles
-     ========================================================================== */
-  .dcm.handbook-config .window-header {
-    margin-block-end: 0.5em;
-  }
-  
-  .dcm.handbook-config .window-content {
-    padding: 1em;
     gap: 8px;
   }
-  
-  .dcm.handbook-config .column {
-    width: 50%;
-    display: flex;
-    gap: 4px;
-    flex-direction: column;
-  }
+  .form-fields input[type="checkbox"] { flex: none; }
+}
 
-  .dcm.handbook-config h3 {
-    text-shadow: none;
-    color: var(--color-text-primary);
-    margin: 0.5em 0;
-    font-size: var(--font-h4-size);
-  }
-  
-  .dcm.handbook-config li {
-    padding-bottom: 0.5em;
-  }
-  
-  .dcm.handbook-config label {
-    align-items: flex-start;
-    display: flex;
-    gap: 4px;
-  }
-  
-  .dcm.handbook-config header {
-    margin-block-end: 2em;
-  }
-  
-  .dcm.handbook-config .callout {
-    margin: 0.5em 0.2em;
-    width: 100%;
-    padding: 0.5em;
-    box-shadow: 0px 0px 5px var(--dnd5e-shadow-15);
-  }
-  
-  .dcm.handbook-config .callout p {
-    margin: 0.2em 0;
-    text-align: center;
-  }
-  
-  /* Slide Toggle Components
-     ========================================================================== */
-  .dnd5e2 label.dcm-slide-toggle {
-    display: block;
-  }
-  
-  .dnd5e2 label.dcm-slide-toggle:has(input:not([disabled])) {
-    cursor: pointer;
-  }
-  
-  /* Slide Toggle Custom Properties and Base Styles */
-  dcm-slide-toggle {
-    --slide-toggle-height: 20px;
-    --slide-toggle-width: 36px;
-    --slide-toggle-padding: 3px;
-    --slide-toggle-track-color-unchecked: black;
-    --slide-toggle-track-color-checked: #3ba55d;
-    --slide-toggle-thumb-color: white;
-    --slide-toggle-thumb-width: calc(var(--slide-toggle-height) - var(--slide-toggle-padding) * 2);
-    --slide-toggle-thumb-height: var(--slide-toggle-thumb-width);
-    --slide-toggle-transition-time: 250ms;
-    
-    display: inline-block;
-    width: var(--slide-toggle-width);
-    height: var(--slide-toggle-height);
-    cursor: pointer;
-  }
-  
-  /* Slide Toggle Track */
-  dcm-slide-toggle .slide-toggle-track {
-    width: 100%;
-    height: 100%;
-    background: var(--slide-toggle-track-color-unchecked);
-    border-radius: calc((var(--slide-toggle-height) * 2) / 3);
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.45);
-    display: flex;
-    flex-direction: row;
-    justify-content: start;
-    padding: var(--slide-toggle-padding);
-  }
-  
-  /* Slide Toggle Thumb */
-  dcm-slide-toggle .slide-toggle-thumb {
-    width: var(--slide-toggle-thumb-width);
-    height: var(--slide-toggle-thumb-height);
-    border-radius: 100%;
-    background: var(--slide-toggle-thumb-color);
-    box-shadow: 0 0 8px rgba(0, 0, 0, 0.45);
-    text-align: center;
-    transition: margin-left var(--slide-toggle-transition-time) ease;
-  }
-  
-  /* Checked State Styles */
-  dcm-slide-toggle[checked] .slide-toggle-track {
-    background: var(--slide-toggle-track-color-checked);
-  }
-  
-  dcm-slide-toggle[checked] .slide-toggle-thumb {
-    margin-left: calc(100% - var(--slide-toggle-thumb-width));
-  }
-  
-  /* Button Row Styles
-     ========================================================================== */
-  .dcm-button-row {
-    flex: 0 0 100%;
-    display: flex;
-    flex-direction: row;
-  }
-  
-  .dcm-button-row button.player-handbook-button {
-    width: 50px;
-    margin-left: 0;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
+/* Buttons in the Compendium sidebar
+   ========================================================================== */
 
-    .dcm.handbook-config button {
-    width: 100%;
-    margin-left: 0;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-  }
-  
-  .dcm-button-row button.content-selector-button {
-    margin-right: 0;
-    width: 100%;
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
+.dcm-button-row {
+  flex: 0 0 100%;
+  display: flex;
+  gap: 4px;
 
-  .packs-list .toggle-content-button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    margin-left: auto;
-    padding: 0;
-    width: 22px;
-    height: 22px;
-    box-shadow: none;
-  }
+  .content-manager-button { flex: 1; }
+  .player-handbook-button { flex: 0 0 40px; }
 
-  .dcm .packs-list .toggle-content-button:hover,
-  .dcm .packs-list .toggle-content-button:focus {
-    box-shadow: 0 0 5px var(--dnd5e-color-gold);
+  .new-content-button {
+    flex: 0 0 auto;
+    padding-inline: 0.75em;
+    background: var(--dcm-badge-background, #7b2d1f);
+    color: var(--dcm-badge-color, #fff);
+    &[hidden] { display: none; }
+    &:hover { filter: brightness(1.2); }
   }
+}
 
-  .dcm .packs-list .toggle-content-button i {
-    font-size: 1em;
-    color: var(--color-text-primary);
-    margin-right: 0;
-  }
+/* Compendium Browser
+   ========================================================================== */
 
-  .dcm .packs-list .compendium-content {
-    overflow: hidden;
-    display: block;
-    transition: height 0.2s ease-out;
-  }
+/* GM View toggle in the D&D 5e compendium browser (GMs only). Gold on dark, a darker gold on light.
+   The window's own theme class comes last so it wins over the interface theme on body. */
+.application:has(.dcm-gm-view-toggle),
+.theme-dark .application:has(.dcm-gm-view-toggle) {
+  --dcm-gm-view-accent: var(--dnd5e-color-gold, #9f9275);
+}
 
-  .dcm .packs-list .select-all {
-    font-weight: bold;
-    margin-right: 1em;
-  }
+.theme-light .application:has(.dcm-gm-view-toggle) {
+  --dcm-gm-view-accent: #6b5a2e;
+}
 
-  .dcm .packs-list .selected-count {
-    margin-left: 0em;
-    font-weight: bold;
-  }
+.application.theme-dark:has(.dcm-gm-view-toggle) {
+  --dcm-gm-view-accent: var(--dnd5e-color-gold, #9f9275);
+}
 
-  /* GM View toggle in the D&D 5e compendium browser (GMs only). Gold on dark, a darker gold on light.
-     The window's own theme class comes last so it wins over the interface theme on body. */
-  .application:has(.dcm-gm-view-toggle),
-  .theme-dark .application:has(.dcm-gm-view-toggle) {
-    --dcm-gm-view-accent: var(--dnd5e-color-gold, #9f9275);
-  }
+.application.theme-light:has(.dcm-gm-view-toggle) {
+  --dcm-gm-view-accent: #6b5a2e;
+}
 
-  .theme-light .application:has(.dcm-gm-view-toggle) {
-    --dcm-gm-view-accent: #6b5a2e;
-  }
+.application .window-header .dcm-gm-view-toggle.active {
+  color: var(--dcm-gm-view-accent);
+  text-shadow: 0 0 6px var(--dcm-gm-view-accent);
+}
 
-  .application.theme-dark:has(.dcm-gm-view-toggle) {
-    --dcm-gm-view-accent: var(--dnd5e-color-gold, #9f9275);
-  }
-
-  .application.theme-light:has(.dcm-gm-view-toggle) {
-    --dcm-gm-view-accent: #6b5a2e;
-  }
-
-  .application .window-header .dcm-gm-view-toggle.active {
-    color: var(--dcm-gm-view-accent);
-    text-shadow: 0 0 6px var(--dcm-gm-view-accent);
-  }
-
-  /* dnd5e draws the note's "i" marker 7px outside the box and only leaves 4px, so the scrolling results part
-     clipped it. 8px keeps the marker inside. */
-  .dnd5e2.compendium-browser .results > .dcm-gm-view-note {
-    margin-inline-start: 8px;
-    margin-block-end: 0.5rem;
-  }
+/* dnd5e draws the note's "i" marker 7px outside the box and only leaves 4px, so the scrolling results part
+   clipped it. 8px keeps the marker inside. */
+.dnd5e2.compendium-browser .results > .dcm-gm-view-note {
+  margin-inline-start: 8px;
+  margin-block-end: 0.5rem;
+}

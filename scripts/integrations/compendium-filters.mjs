@@ -1,4 +1,5 @@
-import { log, warn } from "../lib.mjs";
+import { index } from "../index.mjs";
+import { inPlaceFilter, log, warn } from "../lib.mjs";
 import { MODULE_NAME } from "../settings.mjs";
 
 /** Per-window GM View state, kept on the CompendiumBrowser instance. Never saved: a new window starts filtered. */
@@ -31,18 +32,16 @@ function wrapMethod(owner, path, name, wrapper) {
     };
 }
 
-function patchedFetch(wrapped, ...args) {
-    const results = wrapped(...args);
-    if (showAllContent) return results;
-    return results
-        .then(result => result.filter(r => {
-            try {
-                return CONFIG.dndContentManager.index.compendiumBrowserItemInIndex(r)
-            } catch (e) {
-                warn(`Failed to filter item ${r?.uuid}: ${e.message}`)
-                return true
-            }
-        }))
+async function patchedFetch(wrapped, documentClass, ...args) {
+    // Read before the first await, while the flag still belongs to this call
+    const unfiltered = showAllContent;
+    const results = await wrapped(documentClass, ...args);
+    if (unfiltered) return results;
+    const allowed = [...results];
+    inPlaceFilter(allowed, ({ type, uuid, system }) => index.isAllowed({
+        documentName: documentClass.documentName, type, uuid, featType: system?.type?.value
+    }), "compendium entry");
+    return allowed;
 }
 
 /**
@@ -137,9 +136,6 @@ export function patchCompendiumBrowser() {
     const gmViewAvailable = patchResultsContext();
 
     Hooks.on("renderCompendiumBrowser", (app) => {
-        if (CONFIG.dndContentManager.forceRebuild) {
-            CONFIG.dndContentManager.index.rebuild();
-        }
         if (gmViewAvailable && game.user.isGM) {
             addGmViewButton(app);
             syncGmViewUI(app);

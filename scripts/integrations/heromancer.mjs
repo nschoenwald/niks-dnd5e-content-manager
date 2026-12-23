@@ -1,55 +1,32 @@
-import { log, inPlaceFilter } from "../lib.mjs";
+import { index } from "../index.mjs";
+import { inPlaceFilter, isModuleActive, log } from "../lib.mjs";
 import { getSetting, SETTINGS } from "../settings.mjs";
 
-const DOC_TYPE_MAP = {
-    raceDocs: "race",
-    classDocs: "class",
-    backgroundDocs: "background",
+const DOCUMENT_TYPES = { raceDocs: "race", classDocs: "class", backgroundDocs: "background" };
+
+/** Removes what isn't allowed from a list of folders ([{ folderName, docs: [...] }]), and folders left empty. */
+function filterGroups(type, groups) {
+    inPlaceFilter(groups, group => inPlaceFilter(group.docs,
+        doc => index.isAllowed({ documentName: "Item", type, uuid: doc.uuid }), `Hero Mancer ${type}`) > 0,
+    `Hero Mancer ${type} folder`, g => g?.folderName);
 }
 
-/**
- * Filters a grouped document list in place, removing docs not in our index
- * and pruning empty groups. All HeroMancer document types now use this
- * grouped structure: [{ folderName, docs: [...] }]
- */
-function filterGroupedDocs(docType, groups) {
-    inPlaceFilter(groups, (group) => {
-        const remaining = inPlaceFilter(group.docs, (doc) => {
-            return CONFIG.dndContentManager.index.itemInIndex("Item", docType, doc.uuid)
-        }, `heromancer ${docType} doc`);
-        return remaining > 0
-    }, `heromancer ${docType} group`)
-}
-
+/** Filters the species, classes and backgrounds offered by Hero Mancer. */
 export function patchHeromancer() {
-    if (!game.modules.has("hero-mancer") || !game.modules.get("hero-mancer").active) {
-        log("Skipping Hero Mancer integration due to presence")
-        return false;
-    }
+    if (!isModuleActive("hero-mancer") || !getSetting(SETTINGS.filterHeromancer)) return;
 
-    if (!getSetting(SETTINGS.filterHeromancer)) {
-        return
-    }
-
-    log("Hooking HeroMancer")
-    let patched = false
-    Hooks.on("renderHeroMancer", (app) => {
-        if (patched) return
-        patched = true
-
-        const proto = Object.getPrototypeOf(app)
-        const original = proto._prepareContext
-        proto._prepareContext = async function(options) {
-            const context = await original.call(this, options)
-            log("Filtering HeroMancer document context")
-            for (const [contextKey, docType] of Object.entries(DOC_TYPE_MAP)) {
-                if (Array.isArray(context[contextKey])) {
-                    filterGroupedDocs(docType, context[contextKey])
-                }
+    // The application class isn't exposed, so it is patched when its first window opens
+    Hooks.once("renderHeroMancer", app => {
+        const proto = Object.getPrototypeOf(app);
+        const original = proto._prepareContext;
+        proto._prepareContext = async function(...args) {
+            const context = await original.apply(this, args);
+            for (const [key, type] of Object.entries(DOCUMENT_TYPES)) {
+                if (Array.isArray(context[key])) filterGroups(type, context[key]);
             }
-            return context
-        }
-
-        app.render(true)
-    })
+            return context;
+        };
+        app.render({ force: true });
+    });
+    log("Filtering Hero Mancer");
 }

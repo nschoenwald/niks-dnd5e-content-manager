@@ -1,329 +1,183 @@
-import { getFeatType } from "../enrich-feats.mjs";
-import { getSetting, SETTINGS, MODULE_NAME } from "../settings.mjs";
-import { getClassDetailsFromIdent } from "../enrich-class.mjs";
+import { capitalize, getClassDetails, isEntryOfType } from "../content.mjs";
+import { enableDnd5eSources } from "../dnd5e-sources.mjs";
 import { enrichSource, getPackageFromMetadata } from "../enrich-source.mjs";
-import { getOrdinalSuffix, warn } from "../lib.mjs";
+import { getNewUuids } from "../new-content.mjs";
+import { getRules, isTypeEnabled, setAllowed } from "../rules.mjs";
+import { SETTINGS, MODULE_NAME } from "../settings.mjs";
+import { getFixedSpellListPacks, getFixedSpellLists } from "../spell-lists.mjs";
+import { splitUuid, warn } from "../lib.mjs";
+import { createHeaderButton, SelectorApplication } from "./selector-base.mjs";
 import { SourceSelector } from "./source-selector.mjs";
-import { forceSpotlightRebuild } from "../integrations/spotlight.mjs";
-import { addContent, removeContent } from "../content-management.mjs";
-import { getMonsterType } from "../enrich-monsters.mjs";
-
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
-
-/**
- * Index fields the Content Selector reads, per document type. They are added to Foundry's
- * compendium index fields at init (see registerContentIndexFields), so every index request,
- * including dnd5e's, already contains them. Foundry only keeps the field list of the last
- * getIndex call, so asking for different fields per tab made it reload the index from the server.
- *
- * Only list leaf paths for objects such as system.type, never the parent object itself. Foundry's
- * server builds the index projection with setProperty and puts these fields first in every request,
- * so a parent ("system.type") followed by a child another package asks for ("system.type.baseItem",
- * dnd5e's "system.type.value") makes the server throw "Cannot use 'in' operator to search for ...".
- */
-export const CONTENT_INDEX_FIELDS = {
-    Item: ["system.source", "system.school", "system.level", "system.classIdentifier",
-        "system.type.value", "system.type.subtype", "system.container"],
-    Actor: ["system.source", "system.details.type.value"]
-};
-
-/** Adds CONTENT_INDEX_FIELDS to CONFIG.<Document>.compendiumIndexFields. Call during init. */
-export function registerContentIndexFields() {
-    for (const [documentName, fields] of Object.entries(CONTENT_INDEX_FIELDS)) {
-        const config = CONFIG[documentName];
-        if (!config) continue;
-        config.compendiumIndexFields ??= [];
-        for (const field of fields) {
-            if (!config.compendiumIndexFields.includes(field)) config.compendiumIndexFields.push(field);
-        }
-    }
-}
 
 /** Shared collator: much faster than calling localeCompare for every comparison. */
 const compare = new Intl.Collator().compare;
 
-export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
-    //Allow a GM to select approved content for their game
-    constructor() {
-        super();
-
-        //Starting tab
-        this.tabGroups.primary = "class";
+/** Allows a GM to select approved content for their game */
+export class ContentSelector extends SelectorApplication {
+    constructor(options) {
+        super(options);
 
         //Keep track of which groups are currently selected
         this.selected_groups = Object.fromEntries(SETTINGS.itemtypes.map(i => [i, new Set([0])]))
-        
-        //Filters applied to the current content
-        this.currentFilters = {
-            name: null,
-            minItems: 0,
-            unique: false,
-            modules: [],
-            sources: []
-        }
+
+        this.currentFilters = ContentSelector.#noFilters();
 
         //Set if we want to ask the user to reload when closing the app
         this.reloadRequired = false;
 
-        //Processed rows per subtype and pack, kept while this window is open
+        //Processed rows per type and pack, kept while this window is open
         this._entryCache = new Map();
-
     }
 
-    async _onClose() {
-        if (CONFIG.dndContentManager.forceRebuild) {
-            forceSpotlightRebuild()
-        }
-
-        if (this.reloadRequired) {
-            foundry.applications.api.DialogV2.confirm({
-                window: { title: "DCM.ContentSelector.ReloadTitle" },
-                content: `<p>${game.i18n.localize("DCM.ContentSelector.ReloadContent")}</p>`,
-                modal: true,
-                submit: (result) => {if (result) {window.location.reload()}}
-              })
-        }
+    static #noFilters() {
+        return { minItems: 0, unique: false, modules: [], sources: [] };
     }
-
-    //Add a button to open the ContentSelector to the Compendium Sidebar
-    /**
-     * Creates a sidebar button for the content selector.
-     *
-     * This button is styled with the class "content-selector-button" and includes an icon and text.
-     * When clicked, it opens the Content Selector application.
-     *
-     * @returns {HTMLButtonElement} The created button element.
-     */
-    static createSidebarButton() {
-        const button = document.createElement("button");
-        button.classList.add("content-selector-button")
-        button.type = "button";
-        button.setAttribute("data-tooltip", game.i18n.localize("DCM.ContentSelector.OpenTooltip"))
-        button.innerHTML = `
-          <i class="fas fa-ballot" inert></i>${game.i18n.localize("DCM.ContentSelector.SidebarButton")}`;
-        button.addEventListener("click", event => (new ContentSelector()).render({ force: true }));
-        return button;
-      }
-
-    /**
-     * Intercepts the frame rendering and adds a settings button to the header.
-     * 
-     * @param {Object} options - The options to render the frame with.
-     * @returns {Promise<HTMLElement>} The rendered HTML element.
-     * @override
-     */
-    async _renderFrame(options) {
-        const html = await super._renderFrame(options);
-
-        //Add button to open SourceSelector
-        const settingsButton = document.createElement("button");
-        settingsButton.classList.add("header-control");
-        settingsButton.classList.add("fas", "fa-cog", "icon")
-        settingsButton.type = "button";
-        settingsButton.dataset.tooltip = game.i18n.localize("DCM.ContentSelector.OpenSourceConfig")
-        settingsButton.setAttribute("aria-label", game.i18n.localize("DCM.ContentSelector.OpenSourceConfig"));
-        settingsButton.addEventListener("click", event => {
-            event.stopPropagation();
-            new SourceSelector(
-                this.tabGroups.primary,
-                () => {this.render()}
-            ).render(true);
-        })
-
-        //Insert to left of close button
-        const header = html.querySelector(".window-header");
-        const button = header.querySelector(":not(.hidden).header-control");
-        header.insertBefore(settingsButton, button);
-
-        return html;
-    }  
-    
-    static SEARCH_DELAY = 150;
 
     static DEFAULT_OPTIONS = {
-            tag: "form",
-            window: {
-                title: "DCM.ContentSelector.Title",
-                icon: "fas fa-ballot",
-                resizeable: true
-            },
-            id: 'content-selector',
-            classes: ["dcm dnd5e2 dialog-lg compendium-browser selector"],
-            position: {
-                width: 900,
-                height: 800,
-              },
-            actions: {
-                selectPack: ContentSelector.#onSelectPack,
-                selectAll: ContentSelector.#onSelectAll,
-                selectGrouping: ContentSelector.#onSelectGroup,
-                clearSearch: ContentSelector.#onClearSearch,
-                changeTab: ContentSelector.#onChangeTab,
-                openItem: ContentSelector.#onOpenItem,
-                togglePackContent: ContentSelector.#onTogglePackContent,
-                openCompendiumConfig: () => {}
-              },
+        id: "content-selector",
+        window: { title: "DCM.ContentSelector.Title", icon: "fas fa-ballot" },
+        actions: {
+            openItem: ContentSelector.#onOpenItem,
+            openSources: ContentSelector.#onOpenSources,
+            togglePackContent: ContentSelector.#onTogglePackContent
+        }
+    };
+
+    static PARTS = {
+        sidebar: { template: `modules/${MODULE_NAME}/templates/parts/tab-selector.html`, scrollable: [""] },
+        content: { template: `modules/${MODULE_NAME}/templates/parts/content-selector.html`, scrollable: [""] }
+    };
+
+    static CHANGE_ACTIONS = {
+        selectAll: ContentSelector.#onSelectAll,
+        selectEntry: ContentSelector.#onSelectEntry,
+        selectGrouping: ContentSelector.#onSelectGroup,
+        filterModules: ContentSelector.#onChangeMultiFilter,
+        filterSources: ContentSelector.#onChangeMultiFilter
+    };
+
+    /** @override */
+    _createHeaderButtons() {
+        return [
+            createHeaderButton("fa-cog", "DCM.ContentSelector.OpenSourceConfig",
+                () => SourceSelector.open(this.tabGroups.primary)),
+            ...super._createHeaderButtons()
+        ];
     }
-    
+
+    /** @override */
+    _onClose(options) {
+        super._onClose(options);
+        if (!this.reloadRequired) return;
+        foundry.applications.api.DialogV2.confirm({
+            window: { title: "DCM.ContentSelector.ReloadTitle" },
+            content: `<p>${game.i18n.localize("DCM.ContentSelector.ReloadContent")}</p>`,
+            modal: true,
+            submit: result => {
+                if (result) window.location.reload();
+            }
+        });
+    }
+
+    /** Re-reads compendiums and rules after another window changed them. */
+    refresh() {
+        for (const key of this._entryCache.keys()) {
+            if (!key.startsWith("spelllist|")) this._entryCache.delete(key);
+        }
+        return this.render();
+    }
+
+    /** @override */
+    changeTab(type) {
+        this.currentFilters = ContentSelector.#noFilters();
+        super.changeTab(type);
+    }
+
     /*********************************************************************
      *                      Action Functions
      *********************************************************************/
 
-    /**
-     * Toggles the visibility of the pack content in the compendium.
-     *
-     * @param {Event} event - The event object triggered by the user interaction.
-     * @param {HTMLElement} target - The target element that was interacted with.
-     * @private
-     * @async
-     */
-    static async #onTogglePackContent(event, target) {
-        const pack = target.closest(".packs-list").querySelector(".compendium-content");
-        const icon = target.querySelector("i");
-        if (pack) {
-            if (pack.style.display === "none") {
-                pack.style.display = "block";
-                pack.style.height = pack.scrollHeight + "px";
-                // Back to automatic height after the transition, so searching can shrink the group
-                setTimeout(() => {
-                    if (pack.style.display !== "none") pack.style.height = "";
-                }, 300);
-                icon.classList.remove("fa-arrow-down");
-                icon.classList.add("fa-arrow-up");
-            } else {
-                pack.style.height = pack.scrollHeight + "px";
-                setTimeout(() => {
-                    pack.style.height = "0px";
-                }, 5);
-                setTimeout(() => {
-                    pack.style.display = "none";
-                }, 300);
-                icon.classList.remove("fa-arrow-up");
-                icon.classList.add("fa-arrow-down");
-            }
-        }
+    /** Collapses or expands a group. */
+    static #onTogglePackContent(event, target) {
+        const list = target.closest(".packs-list");
+        const collapsed = list.classList.toggle("collapsed");
+        target.setAttribute("aria-expanded", String(!collapsed));
+        target.querySelector("i").classList.toggle("fa-arrow-up", !collapsed);
+        target.querySelector("i").classList.toggle("fa-arrow-down", collapsed);
     }
 
-    /**
-     * Handles the event when an item is opened.
-     *
-     * @param {Event} event - The event object triggered by the user action.
-     * @param {HTMLElement} target - The target HTML element that contains the data-id attribute.
-     * @private
-     */
     static async #onOpenItem(event, target) {
-        const item = await fromUuid(target.getAttribute("data-id"))
-        if (item) {
-            item.sheet.render(true)
-        }
+        const doc = await fromUuid(target.dataset.id);
+        if (doc?.sheet) doc.sheet.render({ force: true });
+        else doc?.parent?.sheet.render({ force: true, pageId: doc.id });
     }
 
-    /**
-     * Selects or deselects every visible row of a group (rows hidden by the search stay as they are).
-     *
-     * @param {Event} event - The event object triggered by the user action.
-     * @param {HTMLElement} target - The target element that triggered the event.
-     * @private
-     */
-    static async #onSelectAll(event, target) {
-        const category = target.getAttribute("category")
-        const checked = target.checked;
-        const section = target.closest(".packs-section")
+    static #onOpenSources() {
+        SourceSelector.open(this.tabGroups.primary);
+    }
 
-        const changedContent = [];
+    /** Selects or deselects every visible row of a group (rows hidden by the search stay as they are). */
+    static #onSelectAll(input) {
+        const section = input.closest(".packs-section");
+        const uuids = [];
         for (const box of ContentSelector.#visibleBoxes(section)) {
-            if (box.disabled || box.checked === checked) continue;
-            box.checked = checked;
-            changedContent.push(box.name);
+            if (box.disabled || box.checked === input.checked) continue;
+            box.checked = input.checked;
+            uuids.push(box.name);
         }
-
-        if (changedContent.length) {
-            if (checked) {
-                addContent(category, changedContent)
-            } else {
-                removeContent(category, changedContent);
-            }
-        }
+        this.#save(uuids, input.checked);
         ContentSelector.#refreshSectionState(section);
-
-        if (category === "spelllist") {
-            this.reloadRequired = true
-        }
     }
 
-    /**
-     * Handles the selection of a single row.
-     *
-     * @param {Event} event - The event object triggered by the selection.
-     * @param {HTMLElement} target - The target element that was selected.
-     * @private
-     */
-    static async #onSelectPack(event, target) {
-        const category = target.getAttribute("category")
-
-        if (target.checked) {
-            addContent(category, [target.name]);
-        } else {
-            removeContent(category, [target.name])
-        }
-        ContentSelector.#refreshSectionState(target.closest(".packs-section"));
-
-        if (category === "spelllist") {
-            this.reloadRequired = true
-        }
+    static #onSelectEntry(input) {
+        this.#save([input.name], input.checked);
+        ContentSelector.#refreshSectionState(input.closest(".packs-section"));
     }
 
-    /**
-     * The row checkboxes of a group that the search currently shows.
-     * @param {HTMLElement} section - The group's fieldset.
-     * @returns {HTMLElement[]}
-     */
+    #save(uuids, allowed) {
+        if (!uuids.length) return;
+        const type = this.tabGroups.primary;
+        setAllowed(type, uuids, allowed);
+        if (type === "spelllist") this.reloadRequired = true;
+        else if (allowed) enableDnd5eSources(uuids.map(uuid => splitUuid(uuid).pack));
+    }
+
+    /** The row checkboxes of a group that the search currently shows. */
     static #visibleBoxes(section) {
-        const boxes = [];
-        for (const row of section.querySelectorAll("li.compendium-list-row[data-name]")) {
-            if (row.hidden) continue;
-            const box = row.querySelector("dcm-checkbox[data-action=selectPack]");
-            if (box) boxes.push(box);
-        }
-        return boxes;
+        return Array.from(section.querySelectorAll("li[data-name]:not([hidden]) input[data-change=selectEntry]"));
     }
 
-    /**
-     * Updates a group's "x/y Selected" count and its Select All box from the visible rows.
-     * @param {HTMLElement|null} section - The group's fieldset.
-     */
+    /** Updates a group's "x/y Selected" count and its Select All box from the visible rows. */
     static #refreshSectionState(section) {
-        if (!section) return;
         const boxes = ContentSelector.#visibleBoxes(section);
-        const n_on = boxes.filter(b => b.checked).length;
+        const selected = boxes.filter(b => b.checked).length;
 
         const count = section.querySelector(".selected-count");
-        if (count) count.textContent = game.i18n.format("DCM.ContentSelector.SelectedCount", { selected: n_on, total: boxes.length });
+        if (count) count.textContent = game.i18n.format("DCM.ContentSelector.SelectedCount", { selected, total: boxes.length });
 
-        const all_box = section.querySelector("dcm-checkbox[data-action=selectAll]");
-        if (all_box) {
-            all_box.checked = n_on > 0;
-            all_box.indeterminate = n_on > 0 && n_on < boxes.length;
+        const all = section.querySelector("input[data-change=selectAll]");
+        if (all) {
+            all.checked = selected > 0;
+            all.indeterminate = selected > 0 && selected < boxes.length;
         }
     }
 
     /**
      * Applies the name search by hiding rows, without re-rendering. Groups without visible
      * rows are hidden too, and their counts reflect only the visible rows.
+     * @override
      */
     _applySearch() {
         const content = this.element?.querySelector(".content-selector");
         if (!content) return;
-        const query = this.currentFilters.name ?? "";
         const sections = content.querySelectorAll(".packs-section");
         let anyVisible = false;
 
         for (const section of sections) {
             let visible = 0;
-            for (const row of section.querySelectorAll("li.compendium-list-row[data-name]")) {
-                const show = !query || row.dataset.name.includes(query);
-                row.hidden = !show;
-                if (show) visible++;
+            for (const row of section.querySelectorAll("li[data-name]")) {
+                row.hidden = !row.dataset.name.includes(this.searchQuery);
+                if (!row.hidden) visible++;
             }
             section.hidden = visible === 0;
             anyVisible ||= visible > 0;
@@ -338,166 +192,47 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     async _onRender(context, options) {
         await super._onRender(context, options);
         this._applySearch();
-        for (const [name, key, placeholder] of [
-            ["module-filter", "modules", "DCM.Sidebar.AllModules"],
-            ["source-filter", "sources", "DCM.Sidebar.AllSources"]
+        // The element's own blank option has no text: use it as the "All ..." placeholder
+        for (const [name, placeholder] of [
+            ["module-filter", "DCM.Sidebar.AllModules"],
+            ["source-filter", "DCM.Sidebar.AllSources"]
         ]) {
-            const input = this.element.querySelector(`multi-select[name=${name}]`);
-            if (!input) continue;
-            // The element's own blank option has no text: use it as the "All ..." placeholder
-            const blank = input.querySelector("select > option[value='']");
+            const blank = this.element.querySelector(`multi-select[name=${name}] select > option[value='']`);
             if (blank) blank.textContent = game.i18n.localize(placeholder);
-            input.addEventListener("change", (event) => this._onChangeMultiFilter(event, key));
         }
     }
 
     /**
      * Handles a change of the module or source filter. Several selected values show the rows
      * that match any of them; no selection shows every row.
-     *
-     * @param {Event} event - The change event of the multi-select element.
-     * @param {"modules"|"sources"} key - The filter to update.
      */
-    _onChangeMultiFilter(event, key) {
-        if (event.target !== event.currentTarget) return;
-        this.currentFilters[key] = [...event.currentTarget.value];
-        this.render(false);
+    static #onChangeMultiFilter(input) {
+        const key = input.dataset.change === "filterModules" ? "modules" : "sources";
+        this.currentFilters[key] = [...input.value];
+        this.render();
     }
 
-    /**
-     * Handles the selection of a group based on the target element's attributes and state.
-     *
-     * @param {Event} event - The event object triggered by the selection action.
-     * @param {HTMLElement} target - The target element that triggered the event.
-     * @private
-     */
-    static #onSelectGroup(event, target) {
-
-        const category = target.getAttribute("category");
-
-        if (target.name === "duplicates") {
-            this.currentFilters.unique = false;
-            this.currentFilters.minItems = this.currentFilters.minItems === 0 ? 2 : 0
-
-        } else if (target.name === "unique") {
-            this.currentFilters.unique = !this.currentFilters.unique;
-            this.currentFilters.minItems = 0;
-
+    /** Handles the grouping checkboxes and the unique / duplicates filters. */
+    static #onSelectGroup(input) {
+        const filters = this.currentFilters;
+        if (input.name === "duplicates") {
+            filters.unique = false;
+            filters.minItems = input.checked ? 2 : 0;
+        } else if (input.name === "unique") {
+            filters.unique = input.checked;
+            filters.minItems = 0;
         } else {
-            const index = parseInt(target.name);
-    
-            if (target.checked) {
-                this.selected_groups[category].add(index);
-            } else {
-                this.selected_groups[category].delete(index);
-            }
+            const selected = this.selected_groups[this.tabGroups.primary];
+            if (input.checked) selected.add(Number(input.name));
+            else selected.delete(Number(input.name));
         }
-
-        this.render(false);
-    }
-
-    /**
-     * Handles the change of tabs in the content selector.
-     * 
-     * @param {Event} event - The event object triggered by the tab change.
-     * @param {HTMLElement} target - The target element representing the new tab.
-     * @private
-     */
-    static #onChangeTab(event, target) {
-        this.tabGroups.primary = target.getAttribute("category")
-
-        //Reset filters
-        this.currentFilters = {
-            name: null,
-            minItems: 0,
-            unique: false,
-            modules: [],
-            sources: []
-        }
-
-        //Keep duplicate selection between tabs
-        // if (this.duplicates) {
-        //     this.selected_groups[this.tabGroups.primary] = new Set();
-        // }
-        this.render(false);
-    }
-
-    /**
-     * Clears the search input field and shows all rows again.
-     *
-     * @param {Event} event - The event object triggered by the clear search action.
-     * @param {HTMLElement} target - The target element that initiated the clear search action.
-     * @private
-     */
-    static async #onClearSearch(event, target) {
-        const input = target.closest("search").querySelector(":scope > input");
-        input.value = "";
-        this.currentFilters.name = null;
-        this._applySearch();
-    }
-
-    /**
-     * Handles the search input event to filter content by name.
-     *
-     * @param {Event} event - The input event triggered by the search field.
-     */
-    _onSearchName(event) {
-        if ( !event.target.matches("search > input[type='text']") ) return;
-        this.currentFilters.name = event.target.value.toLowerCase();
-        this._applySearch();
-    }
-    
-    //Debounce search input
-    _debouncedSearch = foundry.utils.debounce(this._onSearchName.bind(this), ContentSelector.SEARCH_DELAY);
-
-    /**
-     * Attaches event listeners to the frame element.
-     * 
-     * This method overrides the parent class's _attachFrameListeners method
-     * to add an input event listener to the element. The event listener
-     * triggers a debounced search function.
-     * 
-     * @override
-     * @private
-     */
-    _attachFrameListeners() {
-        super._attachFrameListeners();
-        this.element.addEventListener("input", this._debouncedSearch, { passive: true });
-      }
-
-    static PARTS = {
-        sidebar: {
-            id: "sidebar",
-            template: `modules/${MODULE_NAME}/templates/parts/tab-selector.html`
-        },
-        content: {
-            id: "packs",
-            template: `modules/${MODULE_NAME}/templates/parts/content-selector.html`
-        },
+        this.render();
     }
 
     /*********************************************************************
     *                      Content Loading
     *********************************************************************/
 
-
-    /**
-     * Get the name of the source based on its type and ID, handling needed special case
-     * for world and system compendia.
-     *
-     * @param {string} sourceType - The type of the source (e.g., "world", "system", "module").
-     * @param {string} sourceId - The ID of the source.
-     * @returns {string} The name of the source.
-     */
-    _getSourceName(sourceType, sourceId) {
-        if (sourceType === "world") {
-            return game.i18n.localize("DCM.Common.World");
-        };
-        if (sourceType === "system") {
-            return game.i18n.localize("DCM.Common.SystemSource");
-        };
-        return game.modules.get(sourceId).title;
-    }
 
     /**
      * Retrieve the module information based on the package type.
@@ -529,20 +264,19 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
      * current selection or search; `checked` is filled in on every render.
      *
      * @param {CompendiumCollection} pack - The compendium pack to read.
-     * @param {Function} filter_fn - Keeps the index entries this tab manages.
-     * @param {Function} data_fn - Adds type-specific fields (metadata, grouping values).
+     * @param {string} type - The content type.
      * @returns {Promise<Array<Object>>} The rows for this pack.
      */
-    async _fetch(pack, filter_fn, data_fn) {
+    async _fetch(pack, type) {
         const module = this._getModule(pack);
         const pkg = getPackageFromMetadata(pack.metadata);
         const compendium = pack.metadata.id;
-        const compendiumName = `${pack.metadata.name} (${pack.metadata.id})`;
-        const index = await pack.getIndex({fields: CONTENT_INDEX_FIELDS[pack.documentName] ?? []});
+        const compendiumName = `${pack.title} (${compendium})`;
+        const describe = ContentSelector.#DESCRIBE[type];
 
         const entries = [];
-        for (const d of index) {
-            if (!filter_fn(d)) continue;
+        for (const d of await pack.getIndex()) {
+            if (!isEntryOfType(type, d)) continue;
             const source = this._getSource(d, pkg);
             const label = d.name ?? "";
             entries.push({
@@ -557,11 +291,39 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
                 compendium,
                 compendiumName,
                 img: d.img,
-                ...data_fn(d)
+                ...describe?.(d)
             });
         }
         return entries;
     }
+
+    /** Type-specific row data: the text below the name and the values to group by. */
+    static #DESCRIBE = {
+        subclass: d => ({ metadata: getClassDetails(d.system.classIdentifier).name }),
+        feat: d => {
+            const label = CONFIG.DND5E.featureTypes.feat?.subtypes?.[d.system.type?.subtype];
+            return { metadata: game.i18n.localize(label ?? "DCM.Feat.Unspecified") };
+        },
+        items: d => ({ metadata: game.i18n.localize(CONFIG.Item.typeLabels[d.type] ?? d.type) }),
+        spell: d => {
+            const levelInt = d.system.level ?? 0;
+            const level = CONFIG.DND5E.spellLevels[levelInt] ?? String(levelInt);
+            const school = CONFIG.DND5E.spellSchools[d.system.school]?.label ?? game.i18n.localize("DCM.Common.Unknown");
+            return { metadata: `${level} | ${school}`, levelInt, level, school };
+        },
+        monster: d => {
+            const type = d.system?.details?.type?.value;
+            const label = CONFIG.DND5E.creatureTypes[type]?.label;
+            return { metadata: label ? game.i18n.localize(label) : (type ? capitalize(type) : game.i18n.localize("DCM.Monster.Unknown")) };
+        },
+        facility: d => {
+            const label = CONFIG.DND5E.facilities.types[d.system?.type?.value]?.label;
+            const facilityType = game.i18n.localize(label ?? "DCM.Common.Unknown");
+            const levelInt = d.system?.level ?? 0;
+            const level = game.i18n.format("DCM.ContentSelector.Level", { level: levelInt });
+            return { metadata: `${facilityType} | ${level}`, facilityType, levelInt, level };
+        }
+    };
 
     /**
      * Builds the source information for an index entry. Works on a copy, so Foundry's
@@ -578,24 +340,6 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         return source;
     }
 
-    _getSubclasses(pack) {
-        return this._fetch(pack,
-            (d) => d.type === "subclass",
-            (d) => {return {metadata: getClassDetailsFromIdent(d.system.classIdentifier).name}}
-        )
-    }
-
-    _getSpells(pack) {
-        return this._fetch(pack,
-            (d) => d.type === "spell",
-            (d) => {
-                const levelInt = d.system.level;
-                const level = levelInt === 0 ? "Cantrip" : `${getOrdinalSuffix(levelInt)} level`
-                const school = CONFIG.DND5E.spellSchools[d.system.school]?.label ?? "Unknown";
-                return {metadata: `${level} | ${school}`, levelInt: levelInt, level: level, school: school}}
-        )
-    }
-
     /**
      * Retrieves the spell list pages of a journal compendium. This needs the full journal
      * documents, so it is the most expensive fetch; _getPackEntries caches it per window.
@@ -605,9 +349,9 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
      */
     async _getSpellLists(pack) {
         const journals = await pack.getDocuments()
-        const fixed = CONFIG.dndContentManager.fixed.get("spelllist").items;
+        const fixed = getFixedSpellLists();
         const module = this._getModule(pack)
-        const compendiumName = `${pack.metadata.name} (${pack.metadata.id})`;
+        const compendiumName = `${pack.title} (${pack.metadata.id})`;
         return journals
             .map(d => d.pages.filter(p => p.type === "spells")
             .map(p => {
@@ -615,11 +359,11 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
                 let img = "systems/dnd5e/icons/spell-tiers/spell3.webp";
                 if (ident) {
                     if (p.system.type === "class") {
-                        const cls = getClassDetailsFromIdent(ident)
+                        const cls = getClassDetails(ident)
                         ident = cls.name
                         img = cls.img
                     } else {
-                        ident = `${ident.charAt(0).toUpperCase()}${ident.slice(1, ident.length)}`
+                        ident = capitalize(ident)
                     }
                 } else {
                     ident = game.i18n.localize("DCM.ContentSelector.NoIdentifier")
@@ -646,49 +390,6 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         })).flat()
     }
 
-    _getFeats(pack) {
-        return this._fetch(pack,
-            d => d.type === "feat" && d.system.type?.value === "feat",
-            d => {return {metadata: getFeatType(d.system.type?.subtype)}}
-        )
-    }
-
-    _getItems(pack) {
-        return this._fetch(pack,
-            d => SETTINGS.items.item_subtypes.includes(d.type) && !d.system.container,
-            d => {return {metadata: CONFIG.Item.typeLabels[d.type] ? game.i18n.localize(CONFIG.Item.typeLabels[d.type]) : d.type}}
-        )
-    }
-
-    _getMonsters(pack) {
-        return this._fetch(pack,
-            d => d.type === "npc",
-            d => {
-                const typeName = getMonsterType(d.system.details?.type?.value);
-                return {metadata: typeName, typeName};
-            }
-        )
-    }
-
-    /**
-     * Retrieves the rows of one pack for the given subtype.
-     *
-     * @param {Object} pack - The data pack from which to retrieve documents.
-     * @param {string} subtype - The subtype of documents to retrieve.
-     * @returns {Promise<Array>} A promise that resolves to the rows for this pack.
-     */
-    _getDocuments(pack, subtype) {
-        switch (subtype) {
-            case SETTINGS.subclass.subtype: return this._getSubclasses(pack);
-            case SETTINGS.feat.subtype: return this._getFeats(pack);
-            case SETTINGS.spelllist.subtype: return this._getSpellLists(pack);
-            case SETTINGS.spell.subtype: return this._getSpells(pack);
-            case SETTINGS.items.subtype: return this._getItems(pack);
-            case SETTINGS.monster.subtype: return this._getMonsters(pack);
-            default: return this._fetch(pack, (d) => d.type === subtype, () => ({}));
-        }
-    }
-
     /**
      * Returns the rows of a pack, reading and processing the pack only once per window.
      * Searching, grouping and filtering then work on the cached rows.
@@ -701,7 +402,7 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         const key = `${subtype}|${pack.collection}`;
         let entries = this._entryCache.get(key);
         if (!entries) {
-            entries = this._getDocuments(pack, subtype);
+            entries = subtype === "spelllist" ? this._getSpellLists(pack) : this._fetch(pack, subtype);
             entries.catch(() => this._entryCache.delete(key));
             this._entryCache.set(key, entries);
         }
@@ -713,11 +414,11 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
      *
      * @param {string} subtype - The subtype of content to retrieve.
      * @param {Array<string>} sourceCompendia - An array of compendium identifiers to source content from.
-     * @param {Set<string>} selectedOptions - The UUIDs that are currently selected.
+     * @param {Record<string, PackRule>} rules - The type's rules.
      * @returns {Promise<Array<Object>>} A promise that resolves to an array of content options.
      */
-    async _getContentOptions(subtype, sourceCompendia, selectedOptions) {
-
+    async _getContentOptions(subtype, sourceCompendia, rules) {
+        const newUuids = getNewUuids(subtype);
         const grouped_options = (await Promise.all(sourceCompendia.map(async (c) => {
             const pack = game.packs.get(c);
 
@@ -728,8 +429,11 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
             }
 
             const entries = await this._getPackEntries(pack, subtype);
+            const rule = rules[c];
+            const listed = new Set(rule?.on ? rule.ids : []);
             for (const e of entries) {
-                e.checked = !!e.fixed || selectedOptions.has(e.uuid);
+                e.checked = !!e.fixed || (!!rule?.on && (listed.has(splitUuid(e.uuid)?.id) !== rule.auto));
+                e.isNew = newUuids.has(e.uuid);
             }
             return { id: pack.metadata.id, entries };
         }))).filter(r => r !== null)
@@ -837,6 +541,8 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
         // flat() copies, so sorting never reorders the cached rows
         const allEntries = compendia_options.map(o => o.entries).flat();
 
+        if (!allEntries.length) return [];
+
         // Handle case of no filtering
         if (selected_groups.length === 0) {
             const n_checked = allEntries.filter(e => e.checked).length;
@@ -898,15 +604,10 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
                 source: null,
                 category: itemtype,
                 checked: n_checked > 0,
-                metadataLabel: SETTINGS[itemtype].metadataLabel,
                 indeterminate: n_checked > 0 && n_checked < entries.length,
                 selected: n_checked
             }
         })
-    }
-
-    _onChangeTab(event, tabs, active) {
-        super._onChangeTab(event, tabs, active);
     }
 
     /**
@@ -943,50 +644,28 @@ export class ContentSelector extends HandlebarsApplicationMixin(ApplicationV2) {
      * @returns {Promise<Object>} The prepared context.
      */
     async _prepareContext(options) {
-        // Get current selections from settings
         const context = await super._prepareContext(options);
-        const settings = SETTINGS[this.tabGroups.primary];        
-        const selectedCompendia = [...new Set(getSetting(settings.sources).concat( 
-            ...CONFIG.dndContentManager.fixed.get(this.tabGroups.primary).compendia)
-        )];
-        const selectedContent = new Set(getSetting(settings.content));
+        const type = context.type;
+        const rules = getRules(type);
+        const fixedPacks = type === "spelllist" ? getFixedSpellListPacks() : [];
+        const packs = [...new Set([...Object.keys(rules).filter(id => rules[id].on), ...fixedPacks])];
 
+        context.enabled = isTypeEnabled(type);
+        context.groups = this._prepareGroups(type);
+        context.numSources = packs.length;
 
-        //Get the entries we want users to be able to sort between with any filtering applied
-        context.entries = await this._getContentOptions(settings.subtype, selectedCompendia, selectedContent);
+        //Get the entries with any filtering applied and regroup them based on user selections
+        const rows = context.enabled ? await this._getContentOptions(type, packs, rules) : [];
+        context.entries = this._reGroup(type, context.groups, rows);
 
-        //Regroup the entries based on user selections
-        context.groups = this._prepareGroups(this.tabGroups.primary)
-        context.entries = this._reGroup(this.tabGroups.primary, context.groups, context.entries)
-
-        context.categories = SETTINGS.itemtypes.map(i => {
-            const setting = SETTINGS[i];
-            const active = this.tabGroups.primary === i;
-
-            return {id: i, label:setting.label, svg: setting.icon,
-                    group: "primary",
-                    active,
-                    cssClass: active ? "active" : "",
-            }
-        })
-    
-        context.type = SETTINGS[this.tabGroups.primary].label
-        context.enabled = getSetting(SETTINGS[this.tabGroups.primary].enabled);
-        context.isSpelllist = this.tabGroups.primary === "spelllist";
-        context.isV3 = CONFIG.dndContentManager.systemV3;
-        context.itemtype = this.tabGroups.primary
         context.duplicates = this.currentFilters.minItems > 0
         context.unique = this.currentFilters.unique
-        context.numSources = selectedCompendia.length
-        context.searchText = this.currentFilters.name ?? ""
-        context.modules = this._moduleOptions ?? []
-        const moduleFilter = new Set(this.currentFilters.modules);
-        context.modules = context.modules.map(m => ({...m, selected: moduleFilter.has(m.id)}))
-        context.showModuleFilter = context.modules.length > 1 || moduleFilter.size > 0
-        const sourceFilter = new Set(this.currentFilters.sources);
-        context.sources = (this._sourceOptions ?? []).map(s => ({...s, selected: sourceFilter.has(s.id)}))
-        context.showSourceFilter = context.sources.length > 1 || sourceFilter.size > 0
-
+        const withSelection = (choices, chosen) => (choices ?? []).map(c => ({...c, selected: chosen.includes(c.id)}));
+        const { modules, sources } = this.currentFilters;
+        context.modules = withSelection(this._moduleOptions, modules);
+        context.sources = withSelection(this._sourceOptions, sources);
+        context.showModuleFilter = context.enabled && (context.modules.length > 1 || modules.length > 0);
+        context.showSourceFilter = context.enabled && (context.sources.length > 1 || sources.length > 0);
         return context;
     }
 }

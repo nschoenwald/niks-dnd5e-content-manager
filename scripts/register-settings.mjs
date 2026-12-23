@@ -1,74 +1,30 @@
 import { ContentSelector } from "./apps/content-selector.mjs";
 import { SourceSelector } from "./apps/source-selector.mjs";
 import { ClearSettings } from "./apps/clear.mjs";
-import { MODULE_NAME, SETTINGS } from "./settings.mjs"
-import { log } from "./lib.mjs";
-import { EnableMenu } from "./apps/enable-menu.mjs";
-import { ExportDialog, ImportDialog } from "./export.mjs";
 import { PlayerHandbookMenu } from "./apps/player-handbook.mjs";
-import { getOverrideCompendiumOptions } from "./presentation/override-compendium.mjs";
+import { ExportDialog, ImportDialog } from "./export.mjs";
+import { index } from "./index.mjs";
+import { onRulesChanged } from "./live-update.mjs";
+import { createOverrideCompendium, getOverrideCompendiumOptions } from "./presentation/override-compendium.mjs";
+import { MODULE_NAME, SETTINGS } from "./settings.mjs"
+import { getLoadedSpellLists } from "./spell-lists.mjs";
 
-
-export function initVersionSetting() {
-    game.settings.register(MODULE_NAME, SETTINGS.lastLoadedVersion, 
-        {
-            scope: "world",
-            config: false,
-            restricted: true,
-            type: String,
-            default: game.modules.get(MODULE_NAME).version
-        }
-    )
-}
+const register = (key, data) => game.settings.register(MODULE_NAME, key, data);
 
 export function initSettings() {
+    register(SETTINGS.dataVersion, {
+        scope: "world", config: false, restricted: true, type: Number, default: 0, onChange: () => onRulesChanged()
+    });
 
-    console.groupCollapsed("DnD Content Manager | Registering Settings")
-
-    SETTINGS.itemtypes.forEach(i => {
-        const item = SETTINGS[i];
-        game.settings.register(MODULE_NAME, item.sources,
-            {
-                config: false,
-                type: Array,
-                scope: "world",
-                restricted: true,
-                default: []
-            }
-        ),
-        log(`Registered setting ${item.sources}`)
-        game.settings.register(MODULE_NAME, item.content,
-            {
-                config: false,
-                type: Array,
-                scope: "world",
-                restricted: true,
-                default: []
-            }
-        )
-        log(`Registered setting ${item.content}`)
-        game.settings.register(MODULE_NAME, item.enabled, 
-            {
-                config: false,
-                type: Boolean,
-                scope: "world",
-                restricted: true,
-                default: false
-            }
-        )
-        log(`Registered setting ${item.enabled}`)
-        game.settings.register(MODULE_NAME, item.previousContentSelections,
-            {
-                config: false,
-                type: Object,
-                scope: "world",
-                restricted: true,
-                default: {}
-            
-            }
-        )
-        log(`Registered setting ${item.previousContentSelections}`)
-    })
+    for (const type of SETTINGS.itemtypes) {
+        const { rules, seen, enabled } = SETTINGS[type];
+        const world = { scope: "world", config: false, restricted: true };
+        const onChange = () => onRulesChanged([type]);
+        register(rules, { ...world, type: Object, default: {}, onChange });
+        register(enabled, { ...world, type: Boolean, default: false, onChange });
+        register(seen, { ...world, type: Object, default: {} });
+    }
+    registerCompatibilitySettings();
 
     game.settings.registerMenu(MODULE_NAME, "sourceMenu", 
         {
@@ -144,116 +100,76 @@ export function initSettings() {
         icon: "fas fa-file-import"
       });
 
-      game.settings.register(MODULE_NAME, SETTINGS.injectCompendiumButtons, 
-        {
-            name: "DCM.Settings.InjectCompendiumButtons.Name",
-            hint: "DCM.Settings.InjectCompendiumButtons.Hint",
-            config: true,
-            scope: "player",
-            type: Boolean,
-            default: true,
-            restricted: true,
-            requiresReload: true
-        }
-      );
-      
-      
-      game.settings.register(MODULE_NAME, SETTINGS.injectItemButton, 
-        {
-            name: "DCM.Settings.InjectItemButton.Name",
-            hint: "DCM.Settings.InjectItemButton.Hint",
-            config: true,
-            scope: "player",
-            type: Boolean,
-            default: true,
-            restricted: true,
-            requiresReload: true
-        }
-      );
+    const booleanSetting = (key, name, scope, defaultValue, data={}) => register(key, {
+        name: `DCM.Settings.${name}.Name`,
+        hint: `DCM.Settings.${name}.Hint`,
+        config: true,
+        scope,
+        type: Boolean,
+        default: defaultValue,
+        restricted: true,
+        ...data
+    });
 
+    booleanSetting(SETTINGS.notifyNewContent, "NotifyNewContent", "user", true);
+    booleanSetting(SETTINGS.injectCompendiumButtons, "InjectCompendiumButtons", "client", true, { requiresReload: true });
+    booleanSetting(SETTINGS.injectItemButton, "InjectItemButton", "client", true, { requiresReload: true });
 
-      if (game.modules.get("quick-insert")) {
-        game.settings.register(MODULE_NAME, SETTINGS.filterQuickInsert, 
-            {
-                name: "DCM.Settings.FilterQuickInsert.Name",
-                hint: "DCM.Settings.FilterQuickInsert.Hint",
-                scope: "world",
-                config: true,
-                type: Boolean,
-                default: false,
-                restricted: true,
-                requiresReload: true
-            }
-        )
+    for (const [module, key, name] of [
+        ["quick-insert", SETTINGS.filterQuickInsert, "FilterQuickInsert"],
+        ["spotlight-omnisearch", SETTINGS.filterSpotlight, "FilterSpotlight"],
+        ["hero-mancer", SETTINGS.filterHeromancer, "FilterHeromancer"]
+    ]) {
+        if (game.modules.has(module)) booleanSetting(key, name, "world", false, { requiresReload: true });
     }
 
-    if (game.modules.get("spotlight-omnisearch")) {
-        game.settings.register(MODULE_NAME, SETTINGS.filterSpotlight, 
-            {
-                name: "DCM.Settings.FilterSpotlight.Name",
-                hint: "DCM.Settings.FilterSpotlight.Hint",
-                scope: "world",
-                config: true,
-                type: Boolean,
-                default: false,
-                restricted: true,
-                requiresReload: true
-            }
-        )
-    }
-
-    if (game.modules.get("hero-mancer")) {
-        game.settings.register(MODULE_NAME, SETTINGS.filterHeromancer, 
-            {
-                name: "DCM.Settings.FilterHeromancer.Name",
-                hint: "DCM.Settings.FilterHeromancer.Hint",
-                scope: "world",
-                config: true,
-                type: Boolean,
-                default: false,
-                restricted: true,
-                requiresReload: true
-            }
-        )
-    }
-
-    game.settings.register(MODULE_NAME, SETTINGS.playerHandbookOptions, 
-        {
-            name: "DCM.Settings.PlayerHandbookOptions.Name",
-            config: false,
-            default: {
-                class: true,
-                races: true,
-                backgrounds: true,
-                feats: true,
-                spells: true,
-                existingPages: true,
-                overridePages: true,
-                folderTitle: "",
-                styleOption: null
-            },
-            restricted: true,
-            type: Object
+    register(SETTINGS.playerHandbookOptions, {
+        scope: "client",
+        config: false,
+        restricted: true,
+        type: Object,
+        default: {
+            class: true,
+            races: true,
+            backgrounds: true,
+            feats: true,
+            spells: true,
+            existingPages: true,
+            overridePages: true,
+            folderTitle: "",
+            styleOption: ""
         }
-    ) 
-
-    console.groupEnd()
+    });
 }
 
-export function registerCompendiumOverrideSetting() {
-    //Handles settings which are only registered once Foundry is ready
+/**
+ * Before 14.7.0 the allowed spells and spell lists were plain settings, which other modules (Nik's DnD5e Tweaks) read.
+ * These two stay readable: their value is worked out from the rules on each read. Nothing is ever stored under them,
+ * and the "client" scope keeps Foundry from returning the old world values.
+ */
+function registerCompatibilitySettings() {
+    for (const [key, getValue] of [
+        ["spells", () => index.getAllowedUuids("spell")],
+        ["spellLists", getLoadedSpellLists]
+    ]) {
+        register(key, { scope: "client", config: false, get default() { return getValue(); } });
+    }
+}
 
-    game.settings.register(MODULE_NAME, SETTINGS.overrideCompendium,
-        {
-            name: "DCM.Settings.OverrideCompendium.Name",
-            hint: "DCM.Settings.OverrideCompendium.Hint",
-            config: true,
-            scope: "world",
-            default: "none",
-            type: String, 
-            restricted: true,
-            requiresReload: false,
-            choices: getOverrideCompendiumOptions()
+/** Registered once compendium names are known. */
+export function registerCompendiumOverrideSetting() {
+    register(SETTINGS.overrideCompendium, {
+        name: "DCM.Settings.OverrideCompendium.Name",
+        hint: "DCM.Settings.OverrideCompendium.Hint",
+        config: true,
+        scope: "world",
+        default: "none",
+        type: String,
+        restricted: true,
+        // Read each time the settings window opens, so compendiums created meanwhile are listed
+        get choices() { return getOverrideCompendiumOptions(); },
+        onChange: (value, options, userId) => {
+            if (value === "default" && userId === game.userId) createOverrideCompendium();
         }
-    )
+    });
 }

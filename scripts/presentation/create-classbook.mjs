@@ -1,291 +1,102 @@
-import { warn } from '../lib.mjs';
-import {getSetting, MODULE_NAME, SETTINGS} from '../settings.mjs';
-import { getAllItems, makeJournal, makePage, addPages, makeSpellPage } from './common.mjs';
-import { getOverrideCompendium } from './override-compendium.mjs';
-
-
-/**
- * Builds an index of existing journal pages for classes and subclasses.
- *
- * @async
- * @function
- * @param {boolean} useExistingPages - Whether to include existing journal entry packs in the search.
- * @param {boolean} useOverridePages - Whether to include the override journal pack in the search.
- * @returns {Promise<Map<string, Object>>} A map where the keys are item UUIDs and the values are the corresponding journal pages.
- */
-async function buildExistingPageIndex(useExistingPages, useOverridePages) {
-    // Get all journal entry packs and their documents
-    let allPacks = []
-
-    if (useExistingPages) {
-        allPacks = game.packs.filter(pack => 
-            pack.metadata.id !== MODULE_NAME + ".dcm-journals" 
-            && pack.metadata.type === "JournalEntry"
-        );
-    }
-
-    if (useOverridePages) {
-        // Add the DCM journal pack to the list of packs to search (add last to guarantee override)
-        const targetCompendium = getOverrideCompendium();
-        if(targetCompendium) {
-            allPacks.push(targetCompendium);
-        }
-    }
-
-    const documents = await Promise.all(allPacks.map(pack => pack.getDocuments()));
-    const flattenedDocs = documents.flat();
-    
-    // Extract class and subclass pages with their item UUIDs
-    const classPages = flattenedDocs
-        .map(doc => doc.pages
-            .filter(page => page.type === "class" || page.type === "subclass")
-            .map(page => [page.system.item, page])
-        )
-        .flat();
-
-    return new Map(classPages);
-}
+import { index } from "../index.mjs";
+import { MODULE_NAME, SETTINGS } from "../settings.mjs";
+import { copyPage, createHandbookJournal, loadAllowedItems, makePage, makeSpellPage } from "./common.mjs";
+import { getOverrideCompendium } from "./override-compendium.mjs";
 
 /**
- * Creates or retrieves an existing class journal page
- * 
- * @param {Map} existingPages - Map of existing pages indexed by item UUID
- * @param {string} title - Title of the class
- * @param {string} classUuid - UUID of the class item
- * @param {string} content - Description content for the class
- * @returns {Promise<JournalEntryPage>} The created or retrieved class page
+ * Finds existing class and subclass pages for items. Journals are big, so the packages the classes come from are read
+ * first and all others only if something is still missing.
+ * @param {Item5e[]} items
+ * @param {boolean} useExisting   Search the journal compendiums.
+ * @param {boolean} useOverride   Search the override compendium, which wins over the others.
+ * @returns {Promise<Map<string, JournalEntryPage>>} By item UUID.
  */
-async function makeClassPage(existingPages, title, classUuid, content) {
-    // Return existing page if found
-    if (existingPages.has(classUuid)) {
-        const page = foundry.utils.duplicate(existingPages.get(classUuid));
-        page.sort = null;
-        return page;
-    }
-    
-    // Create new class page
-    return {
-        name: title,
-        type: "class",
-        sort: null,
-        system: new dnd5e.dataModels.journal.ClassJournalPageData({
-            item: classUuid,
-            name: title,
-            description: content
-        }),
-    };
-}
-
-/**
- * Creates a spell list journal entry
- * 
- * @param {string} className - Name of the target class
- * @param {string} classIdentifier - Identifier of the target class
- * @returns {JournalEntryPageData} The created or retrieved class page
- */
-function makeCombinedSpellList(className, classIdentifier) {
-
-    // Don't try and make a spell list if still on v3.3.1
-    if (CONFIG.dndContentManager.systemV3) {
-        return null;
-    }
-
-    // Get class spells
-    const spells = game.system.registry.spellLists.forType("class", classIdentifier)
-    
-    // Return null if no spells registered for class
-    if (!spells) {
-        return null;
-    }
-
-    // Restrict to spells which are accepted (or take all if spell filtering disabled)
-    const filteredSpells = getSetting(SETTINGS.spell.enabled) 
-        && CONFIG.dndContentManager.index.permittedItemIndices?.spell?.items.size > 0? 
-            [...spells.uuids.filter(u => CONFIG.dndContentManager.index.itemInIndex("Item", "spell", u))] :
-            [...spells.uuids]
-
-    // Create new spell list page data
-    return makeSpellPage(
-        game.i18n.format("DCM.Handbook.ClassSpellList", { class: className }),
-        filteredSpells,
-        2
-    )
-}
-
-/**
- * Creates or retrieves an existing subclass journal page
- * 
- * @param {Map} existingPages - Map of existing pages indexed by item UUID
- * @param {string} title - Title of the subclass
- * @param {string} subclassUuid - UUID of the subclass item
- * @param {string} content - Description content for the subclass
- * @returns {Promise<JournalEntryPage>} The created or retrieved subclass page
- */
-async function makeSubclassPage(existingPages, title, subclassUuid, content) {
-    // Return existing page if found
-    if (existingPages.has(subclassUuid)) {
-        const page = foundry.utils.duplicate(existingPages.get(subclassUuid));
-        page.title.level = 2;
-        page.sort = null;
-        return page;
-    }
-    
-    // Create new subclass page
-    return {
-        name: title,
-        type: "subclass",
-        title: { level: 2 },
-        sort: null,
-        system: new dnd5e.dataModels.journal.SubclassJournalPageData({
-            item: subclassUuid,
-            name: title,
-            description: content
-        })
-    };
-}
-
-
-/**
- * Creates a classbook journal containing pages for classes and their subclasses.
- *
- * @async
- * @function createClassbook
- * @param {Folder} folder - The folder where the journal will be created.
- * @param {boolean} useExistingPages - Whether to use existing pages if available.
- * @param {boolean} useOverridePages - Whether to override existing pages if they exist.
- * @param {string} sheet - The sheet template to use for the journal.
- * @returns {Promise<Journal>} The created journal containing the classbook.
- *
- * @description
- * This function generates a classbook journal by fetching classes and subclasses
- * based on the provided settings. It organizes the data into pages, sorts them
- * alphabetically, and creates a new journal in the specified folder. If a journal
- * with the same name already exists, it will be deleted before creating the new one.
- *
- * The function handles the following:
- * - Fetching classes and subclasses based on settings or retrieving all available ones.
- * - Building an index of existing pages if requested.
- * - Creating pages for each class and subclass, including a spell list page for classes.
- * - Organizing subclasses under their respective classes or an "unknown" category if no match is found.
- * - Sorting classes and subclasses alphabetically.
- * - Removing the "unknown" category if it contains no subclasses.
- * - Deleting any existing journal with the same name and creating a new one.
- */
-export async function createClassbook(folder, useExistingPages, useOverridePages, sheet) {
-    // Get classes based on settings or get all available classes
-    const classes = getSetting(SETTINGS.class.enabled)
-        ? getSetting(SETTINGS.class.content) 
-        : await getAllItems("class");
-    
-    // Get subclasses based on settings or get all available subclasses
-    const subclasses = getSetting(SETTINGS.subclass.enabled)
-        ? getSetting(SETTINGS.subclass.content)
-        : await getAllItems("subclass");
-    
-    // Build index of existing pages if requested
-    const existingPageIndex = useExistingPages || useOverridePages
-        ? await buildExistingPageIndex(useExistingPages, useOverridePages) 
-        : new Map();
-    
-    // Create pages for each class and store with their identifiers
-    const classPages = await Promise.all(classes.map(async classUuid => {
-        const cls = await fromUuid(classUuid);
-        if (cls === null) {
-            warn(`Class ${classUuid} not found`);
-            return null
-        }
-        return [
-            cls.system.identifier,
-            await makeClassPage(existingPageIndex, cls.name, cls.uuid, cls.description),
-            makeCombinedSpellList(cls.name, cls.system.identifier)
-        ];
-    })).then(results => results.filter(r => r !== null));
-    
-    // Initialize class map with "unknown" category for orphaned subclasses
-    const classMap = new Map();
-    classMap.set('unknown', {
-        page: await makePage(game.i18n.localize("DCM.Handbook.UnknownClass"), `<p>${game.i18n.localize("DCM.Handbook.UnknownClassText")}</p>`),
-        subclassPages: [],
-    });
-    
-    // Populate class map with class pages
-    classPages.forEach(([classId, page, spellListPage]) => 
-        classMap.set(classId, { page, subclassPages: [], spellListPage})
-    );
-    
-    // Process subclasses and add them to their respective class entries
-    await Promise.all(subclasses.map(async subclassUuid => {
-        const cls = await fromUuid(subclassUuid);
-        if (cls === null) {
-            warn(`Class ${subclassUuid} not found`);
-            return null
-        }
-
-        const targetClass = classMap.get(cls.system.classIdentifier)
-        
-        // Log a warning if no matching class found
-        if (!classMap.has(cls.system.classIdentifier)) {
-            const classTarget = dnd5e.registry.classes.get(cls.system.classIdentifier)
-            if (classTarget) {
-                ui.notifications.warn(game.i18n.format("DCM.Handbook.SubclassParentFiltered",
-                    { subclass: cls.name, class: classTarget.name }));
-            } else {
-                ui.notifications.warn(game.i18n.format("DCM.Handbook.SubclassParentMissing",
-                    { subclass: cls.name, id: cls.system.classIdentifier }));
+async function findPages(items, useExisting, useOverride) {
+    const wanted = new Set(items.map(i => i.uuid));
+    const pages = new Map();
+    const read = async (packs, overwrite = false) => {
+        for (const journal of (await Promise.all(packs.map(p => p.getDocuments()))).flat()) {
+            for (const page of journal.pages) {
+                if (!["class", "subclass"].includes(page.type) || !wanted.has(page.system.item)) continue;
+                if (overwrite || !pages.has(page.system.item)) pages.set(page.system.item, page);
             }
         }
+    };
 
-        const subclassPage = await makeSubclassPage(
-            existingPageIndex,
-            cls.name,
-            cls.uuid,
-            cls.description
-        );
-        
-        targetClass.subclassPages.push(subclassPage);
-    })).then(results => results.filter(r => r !== null));
-    
-    // Sort subclass pages alphabetically for each class
-    classMap.forEach(classData => {
-        classData.subclassPages.sort((a, b) => a.name.localeCompare(b.name));
-    });
-    
-    // Remove "unknown" category if empty
-    if (classMap.get("unknown").subclassPages.length === 0) {
-        classMap.delete("unknown");
+    const override = getOverrideCompendium();
+    if (useExisting) {
+        const packages = new Set(items.map(i => game.packs.get(i.pack)?.metadata.packageName));
+        const journals = game.packs.filter(p => (p.metadata.type === "JournalEntry") && (p !== override)
+            && (p.metadata.packageName !== MODULE_NAME));
+        await read(journals.filter(p => packages.has(p.metadata.packageName)));
+        if (pages.size < wanted.size) await read(journals.filter(p => !packages.has(p.metadata.packageName)));
     }
-    
-    // Sort classes alphabetically and flatten into single page array
-    const sortedClassIds = Array.from(classMap.keys()).sort((a, b) => 
-        classMap.get(a).page.name.localeCompare(classMap.get(b).page.name)
-    );
-    
-    const allPages = [];
-    sortedClassIds.forEach(classId => {
-        const classData = classMap.get(classId);
-        allPages.push(classData.page);
+    if (useOverride && override) await read([override], true);
+    return pages;
+}
 
-        if (classData.spellListPage) {
-            allPages.push(classData.spellListPage)
+/** Data for a class or subclass page: the existing one, or a basic page from the item's description. */
+function makeClassPage(item, existing, level) {
+    if (existing) return copyPage(existing, { title: { show: true, level } });
+    return {
+        _id: foundry.utils.randomID(),
+        name: item.name,
+        type: item.type,
+        title: { show: true, level },
+        system: { item: item.uuid, description: { value: item.system.description?.value ?? "" } }
+    };
+}
+
+/** Data for a page with the class's allowed spells, or null for classes without any. */
+function makeClassSpellPage(cls) {
+    const identifier = cls.system.identifier;
+    const uuids = [...(dnd5e.registry.spellLists.forType("class", identifier)?.uuids ?? [])]
+        .filter(uuid => index.isAllowed({ documentName: "Item", type: "spell", uuid }));
+    if (!uuids.length) return null;
+    return makeSpellPage(game.i18n.format("DCM.Handbook.ClassSpellList", { class: cls.name }), uuids, 2, identifier);
+}
+
+/**
+ * Creates the journal with classes, their spell lists and their subclasses.
+ * @returns {Promise<JournalEntry|null>} Null if there is nothing to show.
+ */
+export async function createClassbook(folder, { existingPages, overridePages, styleOption }) {
+    const [classes, subclasses] = await Promise.all([loadAllowedItems("class"), loadAllowedItems("subclass")]);
+    if (!classes.length && !subclasses.length) return null;
+    const existing = await findPages([...classes, ...subclasses], existingPages, overridePages);
+
+    const byClass = Map.groupBy(subclasses, s => s.system.classIdentifier);
+    const makeSubclassPages = list => (list ?? []).map(s => makeClassPage(s, existing.get(s.uuid), 2));
+
+    const pages = [];
+    const placed = new Set();
+    for (const cls of classes) {
+        const identifier = cls.system.identifier;
+        pages.push(makeClassPage(cls, existing.get(cls.uuid), 1), makeClassSpellPage(cls));
+        // The same class can be selected from two books (2014 and 2024): list its subclasses once
+        if (placed.has(identifier)) continue;
+        placed.add(identifier);
+        pages.push(...makeSubclassPages(byClass.get(identifier)));
+    }
+
+    // Subclasses whose class isn't available to players
+    const orphans = subclasses.filter(s => !placed.has(s.system.classIdentifier));
+    if (orphans.length) {
+        for (const orphan of orphans) {
+            const id = orphan.system.classIdentifier;
+            const parent = dnd5e.registry.classes.get(id);
+            ui.notifications.warn(parent
+                ? game.i18n.format("DCM.Handbook.SubclassParentFiltered", { subclass: orphan.name, class: parent.name })
+                : game.i18n.format("DCM.Handbook.SubclassParentMissing", { subclass: orphan.name, id }));
         }
-
-        allPages.push(...classData.subclassPages);
-    });
-    
-    // Delete existing class journal if present
-    const existingJournal = game.journal.filter(journal => 
-        journal.folder === folder && 
-        journal.name === "Classes" && 
-        journal.flags.dcm.journalType === "class"
-    );
-    
-    if (existingJournal.length > 0) {
-        await existingJournal[0].delete();
+        pages.push(
+            makePage(game.i18n.localize("DCM.Handbook.UnknownClass"),
+                `<p>${game.i18n.localize("DCM.Handbook.UnknownClassText")}</p>`),
+            ...makeSubclassPages(orphans)
+        );
     }
-    
-    // Create and populate new journal
-    const journal = await makeJournal(SETTINGS.class.label, sheet, "class", folder);
-    await addPages(journal, allPages);
-    
-    return journal;
+
+    return createHandbookJournal({
+        title: SETTINGS.class.label, type: "class", folder, sheet: styleOption, pages: pages.filter(p => p)
+    });
 }

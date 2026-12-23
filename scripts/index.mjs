@@ -1,160 +1,135 @@
-import { getContent } from "./content-management.mjs";
-import { log, warn } from "./lib.mjs";
-import { getSetting, SETTINGS, MODULE_LABEL } from "./settings.mjs";
-import { getSources } from "./source-management.mjs";
+import { isEntryOfType, listEntries, getPacksFor } from "./content.mjs";
+import { joinUuid, splitUuid } from "./lib.mjs";
+import { getRules, isTypeEnabled } from "./rules.mjs";
+import { SETTINGS } from "./settings.mjs";
 
+/**
+ * Answers whether players may see an entry. Built from the rules on every client and rebuilt per type when a setting
+ * changes (see live-update.mjs). All integrations ask isAllowed, so they can't disagree.
+ */
+export class DCMIndex {
+    /** Content type by "<document type>.<subtype>". */
+    #typeBySubtype = new Map();
 
-export class DCMIndex extends Object {
+    /** Active rules by content type, with the IDs as Sets. Types that aren't filtered are missing. */
+    #active = new Map();
+
     constructor() {
-        super();
-        this.itemTypeToIndexMap = {};
-        this.permittedItemIndices = {};
+        for (const type of SETTINGS.itemtypes) {
+            const { type: documentName, subtypes } = SETTINGS[type];
+            // Journals are never filtered: spell lists are loaded, not browsed
+            if (documentName === "JournalEntry") continue;
+            for (const subtype of subtypes) this.#typeBySubtype.set(`${documentName}.${subtype}`, type);
+        }
     }
 
-    //Create mapping from item subtypes to indexes
-    static _buildIndexMap() {
-        const filters = {};
-        for (const s of SETTINGS.itemtypes) {
-            if (SETTINGS[s].type === "JournalEntry") {
-                continue
+    /**
+     * Rebuilds the index from the settings.
+     * @param {string[]} [types]  Only these content types.
+     */
+    rebuild(types = SETTINGS.itemtypes) {
+        for (const type of types) {
+            if (!isTypeEnabled(type)) {
+                this.#active.delete(type);
+                continue;
             }
-            if (s === "items") {
-                SETTINGS.items.item_subtypes.forEach(s => filters[s] = "items")
-                continue
+            const packs = new Map();
+            for (const [pack, rule] of Object.entries(getRules(type))) {
+                if (rule.on) packs.set(pack, { auto: rule.auto, ids: new Set(rule.ids) });
             }
-            filters[SETTINGS[s].subtype] = s
+            this.#active.set(type, packs);
         }
-        return filters
-    };
+    }
 
-    //Create efficient indexes to check item UUIDs
-    static  _buildItemIndices() {
-        const index = {};
-        for (const s of SETTINGS.itemtypes) {
-            if (!getSetting(SETTINGS[s].enabled)) {
-                continue
+    /** The content type managing a document type and subtype, or null. */
+    getType(documentName, subtype) {
+        return this.#typeBySubtype.get(`${documentName}.${subtype}`) ?? null;
+    }
+
+    /** Whether a type is filtered. */
+    isFiltered(type) {
+        return this.#active.has(type);
+    }
+
+    /** Whether a compendium is an active source for a type. */
+    isSource(type, pack) {
+        return this.#active.get(type)?.has(pack) ?? false;
+    }
+
+    /** Types that are filtered but allow nothing at all. */
+    getEmptyTypes() {
+        return [...this.#active].filter(([type, packs]) => type !== "spelllist"
+            && ![...packs.values()].some(rule => rule.auto || rule.ids.size)).map(([type]) => type);
+    }
+
+    /**
+     * Whether players may see an entry. World documents and unmanaged kinds (e.g. class features) are always allowed.
+     * @param {object} entry
+     * @param {string} entry.documentName  "Item" or "Actor".
+     * @param {string} entry.type          Document subtype, e.g. "feat".
+     * @param {string} entry.uuid
+     * @param {string} [entry.featType]    For feats, system.type.value; read from the compendium index if missing.
+     * @returns {boolean}
+     */
+    isAllowed({ documentName, type: subtype, uuid, featType }) {
+        const type = this.getType(documentName, subtype);
+        const packs = type && this.#active.get(type);
+        if (!packs) return true;
+        const ref = splitUuid(uuid);
+        if (!ref) return true;
+
+        const getEntry = id => game.packs.get(ref.pack)?.index.get(id);
+        // Class and monster features are "feat" items too, but only real feats are managed
+        if (type === "feat" && (featType ?? getEntry(ref.id)?.system?.type?.value) !== "feat") return true;
+
+        const rule = packs.get(ref.pack);
+        if (!rule) return false;
+
+        // Contents of a container can't be selected on their own: they follow the outermost container
+        let id = ref.id;
+        if (type === "items") {
+            for (let depth = 0; depth < 10; depth++) {
+                const container = getEntry(id)?.system?.container;
+                if (!container) break;
+                id = container;
             }
-            if (SETTINGS[s].type !== "JournalEntry" && getSetting(SETTINGS[s].content).length === 0) {
-                warn(`${SETTINGS[s].label} filtering is enabled but no content is selected — filtering for this type is disabled`)
-                ui.notifications.warn(game.i18n.format("DCM.Notify.NoContent", { module: MODULE_LABEL, type: SETTINGS[s].label }))
-                continue
-            }
-            index[s] = {items: new Set(getContent(s)), sources: new Set(getSources(s))}
         }
-        return index;
-    };
-
-    //Rebuilds the index
-    rebuild() {
-        log("Rebuilding DCM Index")
-        this.itemTypeToIndexMap = DCMIndex._buildIndexMap();
-        this.permittedItemIndices = DCMIndex._buildItemIndices();
-        this.parsedCompendiumUuids = new Map();
-        CONFIG.dndContentManager.forceRebuild = false;
+        return rule.ids.has(id) !== rule.auto;
     }
 
-    itemInIndex(documentType, subType, uuid) {
-        
-        //If a journal entry don't filter (we don't consider spell lists here)
-        if (documentType === "JournalEntry") {
-            return true
-        }
-
-        //If no index for this item type, don't filter
-        if (!this.itemTypeToIndexMap[subType]) {
-            return true;
-        }
-
-        const indexName = this.itemTypeToIndexMap[subType];
-        if (!this.permittedItemIndices[indexName]) {
-            return true
-        }
-
-        try {
-            //Have to reparse UUID as they sometimes use a slightly different format.
-            //Compendium results are remembered until the next rebuild: the browser filters every result on each fetch
-            this.parsedCompendiumUuids ??= new Map();
-            let parsed = this.parsedCompendiumUuids.get(uuid);
-            if (!parsed) {
-                const parsedUuid = foundry.utils.parseUuid(uuid);
-
-                //No metadata case is for world items which currently are kept enabled
-                if (!parsedUuid.collection?.metadata) return true;
-                parsed = {source: parsedUuid.collection.metadata.id, uuid: parsedUuid.uuid};
-                this.parsedCompendiumUuids.set(uuid, parsed);
-            }
-
-            //If compendium isn't considered an enabled source, skip item
-            if (!this.permittedItemIndices[indexName].sources.has(parsed.source)) return false;
-
-            //Finally check if in index
-            return this.permittedItemIndices[indexName].items.has(parsed.uuid)
-        } catch (e) {
-            warn(`Error checking index for ${uuid}: ${e.message}`)
-            return true
-        }
+    /**
+     * UUIDs of the allowed entries of a filtered type, from the loaded compendium indexes.
+     * @param {string} type
+     * @returns {string[]}
+     */
+    getAllowedUuids(type) {
+        const documentName = SETTINGS[type].type;
+        return [...(this.#active.get(type) ?? [])].flatMap(([packId, rule]) => {
+            if (!rule.auto) return [...rule.ids].map(id => joinUuid(documentName, packId, id));
+            // Pages aren't part of the index
+            if (documentName === "JournalEntry") return [];
+            return (game.packs.get(packId)?.index ?? [])
+                .filter(d => isEntryOfType(type, d) && !rule.ids.has(d._id)).map(d => d.uuid);
+        });
     }
 
-    spotlightItemInIndex(item) {
-        return this.itemInIndex(item.documentName, item.type, item.uuid)
+    /**
+     * The entries players may use, from the compendiums themselves: entries that no longer exist are left out. Without
+     * filtering that's everything installed.
+     * @param {string} type
+     * @returns {Promise<string[]>}
+     */
+    async listAllowed(type) {
+        const active = this.#active.get(type);
+        const packs = getPacksFor(type).filter(p => !active || active.has(p.collection));
+        const lists = await Promise.all(packs.map(async pack => {
+            const rule = active?.get(pack.collection);
+            const entries = await listEntries(type, pack);
+            return entries.filter(e => !rule || rule.ids.has(e.id) !== rule.auto).map(e => e.uuid);
+        }));
+        return lists.flat();
     }
-
-    quickInsertItemInIndex(item) {
-        return this.itemInIndex(item.documentType, item.subType, item.uuid)
-    }
-
-    compendiumBrowserItemInIndex(item) {
-
-        if (item.type === "npc") {
-            return this.itemInIndex("Actor", item.type, item.uuid)
-        } 
-
-        //Ensure we don't filter non 'feat' feats (like class features)
-        if (item.type === "feat" && item.system.type.value !== "feat") {
-            return true;
-        }
-        
-        return this.itemInIndex("Item", item.type, item.uuid)
-    }
-
-    itemTypeInIndex(item) {
-        const indexName = this.getItemIndexType(item)
-        if (indexName === null) {
-            return false;
-        }
-
-        const itemIndex = this.permittedItemIndices[indexName];
-        if (itemIndex === undefined || itemIndex === null) {
-            return false;
-        }
-        return true;
-    }
-
-    itemSourceInIndex(item) {
-
-        if (!this.itemTypeInIndex(item)) {
-            return false;
-        }
-
-        // Returns false on error because this is used for UI state (e.g. button visibility),
-        // not for content filtering — false means "don't show the source toggle"
-        try {
-            const parsedUuid = foundry.utils.parseUuid(item.uuid);
-            return this.permittedItemIndices[this.itemTypeToIndexMap[item.type]]
-                .sources
-                .has(parsedUuid.collection?.metadata?.id)
-        } catch (e) {
-            warn(`Error checking source for ${item.uuid}: ${e.message}`)
-            return false
-        }
-    }
-
-    getItemIndexType(item) {
-        const indexName = this.itemTypeToIndexMap[item.type];
-        if (indexName === undefined || indexName === null) {
-            return null;
-        }
-        return indexName;
-    }
-
 }
+
+/** This client's index. */
+export const index = new DCMIndex();

@@ -1,52 +1,54 @@
-import { getSetting, SETTINGS } from "./settings.mjs";
-import { isV3, log } from "./lib.mjs";
+import { listEntries } from "./content.mjs";
+import { index } from "./index.mjs";
+import { joinUuid, log, splitUuid, warn } from "./lib.mjs";
+import { getRules, isTypeEnabled } from "./rules.mjs";
 
-//Gets the compendium name from a SpellList UUID
-function _getCompendiumName(uuid) {
-    const loc = uuid.search(".JournalEntry")
-    if (loc < 0) {
-        return null;
-    }
-    //Remove page ID and starting 'Compendium.'
-    return uuid.slice(11, loc);
+/** Spell list pages loaded by the system, active modules or the world. They can't be unloaded. */
+let fixedPages = null;
+
+/** Lists registered by this module on this client. */
+let registeredPages = [];
+
+/** @returns {Set<string>} UUIDs of the spell list pages that are always loaded. */
+export function getFixedSpellLists() {
+    return fixedPages ??= new Set([
+        ...(CONFIG.DND5E.SPELL_LISTS ?? []),
+        ...[game.system, ...game.modules.filter(m => m.active), game.world]
+            .flatMap(pkg => pkg.flags?.dnd5e?.spellLists ?? [])
+    ]);
 }
 
-//Add pre-registered spell lists to fixed compendium so they can't be deselected
-function noteSpellListModules() {
-    const spellListPages = game.modules
-        .filter(p => p.active)
-        .map(p => p.flags.dnd5e?.spellLists).filter(p => p).flat()
-    const sm = CONFIG.dndContentManager.fixed.get("spelllist");
-    sm.items = new Set(spellListPages)
-    sm.compendia = new Set(spellListPages.map(p => _getCompendiumName(p)).filter(p => p))
-    
-    log(`Found ${sm.compendia.size} compendia registering ${sm.items.size} spell lists`)
+/** @returns {Set<string>} The compendiums those pages are in. */
+export function getFixedSpellListPacks() {
+    return new Set([...getFixedSpellLists()].map(uuid => splitUuid(uuid)?.pack).filter(id => game.packs.has(id)));
 }
 
-function clearSpellLists() {
-    //Currently does nothing
-    // game.system.registry.spellLists.#byType = new Map();
-    // game.system.registry.spellLists.#bySpell = new Map();
-    // game.system.registry.spellLists.#loading = new Set();
-    log("Cleared existing spell lists");
+/**
+ * UUIDs of the spell lists this module loads. Lists of compendiums that allow new entries are only known once
+ * registerSpellLists has read them.
+ */
+export function getLoadedSpellLists() {
+    return [...new Set([...index.getAllowedUuids("spelllist"), ...registeredPages])];
 }
 
-export function registerSpellLists() {
-
-    //Registry doesn't exist in 3.3.1
-    if (isV3()) {
-        return;
+/** Registers the selected spell lists with D&D 5e. They can't be unregistered, so changes need a reload. */
+export async function registerSpellLists() {
+    if (!isTypeEnabled("spelllist")) return;
+    const uuids = [];
+    await Promise.all(Object.entries(getRules("spelllist")).map(async ([packId, rule]) => {
+        if (!rule.on) return;
+        if (!rule.auto) {
+            uuids.push(...rule.ids.map(id => joinUuid("JournalEntry", packId, id)));
+            return;
+        }
+        const pack = game.packs.get(packId);
+        if (!pack) return;
+        const entries = await listEntries("spelllist", pack);
+        uuids.push(...entries.filter(e => !rule.ids.includes(e.id)).map(e => e.uuid));
+    }));
+    registeredPages = uuids.filter(uuid => game.packs.has(splitUuid(uuid)?.pack) && !getFixedSpellLists().has(uuid));
+    for (const uuid of registeredPages) {
+        dnd5e.registry.spellLists.register(uuid).catch(e => warn(`Spell list ${uuid} not loaded: ${e.message}`));
     }
-    
-    // clearSpellLists();
-
-    const lists = getSetting(SETTINGS.spelllist.content);
-    lists.forEach(sl => {
-        game.system.registry.spellLists.register(sl)
-    }
-    );
-
-    noteSpellListModules();
-
-    log("Finished registering spell lists");
+    log(`Registered ${registeredPages.length} spell lists`);
 }

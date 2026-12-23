@@ -1,158 +1,49 @@
-<div>
+{{#*inline "toggle"}}
+<div class="form-group">
+    <label for="dcm-handbook-{{ name }}">{{ localize label }}</label>
+    <div class="form-fields">
+        <input type="checkbox" id="dcm-handbook-{{ name }}" name="{{ name }}" {{ checked checked }} {{ disabled disabled }}>
+    </div>
+    {{#if hint}}<p class="hint">{{ localize hint }}</p>{{/if}}
+</div>
+{{/inline}}
+
+<section class="handbook-options">
     <p>{{ localize "DCM.Handbook.Intro" }}</p>
-<menu class="standard-form" style="display: inline-block">
-    <div class="column" style="float:left; padding-right:4px;">
-    <fieldset data-application-part="content">
-        <legend>{{ localize "DCM.Handbook.ContentSelection" }}</legend>
-        <div class="form-group">
-            <label>{{ localize "DCM.Type.Classes" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="class"
-                    {{#if options.class}}checked{{/if}}
-                />
-            </div>
-            <p class="hint">{{ localize "DCM.Handbook.ClassesHint" }}</p>
+    <div class="columns">
+        <div class="column">
+            <fieldset>
+                <legend>{{ localize "DCM.Handbook.ContentSelection" }}</legend>
+                {{#each content}}{{> "toggle" this}}{{/each}}
+            </fieldset>
         </div>
-        <div class="form-group">
-            <label>{{ speciesLabel }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="races"
-                    {{#if options.races}}checked{{/if}}
-                />
-            </div>
+        <div class="column">
+            <fieldset>
+                <legend>{{ localize "DCM.Handbook.ContentConfiguration" }}</legend>
+                {{#each pages}}{{> "toggle" this}}{{/each}}
+            </fieldset>
+            <fieldset>
+                <legend>{{ localize "DCM.Handbook.JournalConfiguration" }}</legend>
+                <div class="form-group">
+                    <label for="dcm-handbook-title">{{ localize "DCM.Handbook.JournalTitle" }}</label>
+                    <div class="form-fields">
+                        <input type="text" id="dcm-handbook-title" name="folderTitle" value="{{ folderTitle }}"
+                               placeholder="{{ localize 'DCM.Handbook.DefaultFolderTitle' }}">
+                    </div>
+                    <p class="hint">{{ localize "DCM.Handbook.JournalTitleHint" }}</p>
+                </div>
+                <div class="form-group">
+                    <label for="dcm-handbook-style">{{ localize "DCM.Handbook.JournalStyle" }}</label>
+                    <div class="form-fields">
+                        <select id="dcm-handbook-style" name="styleOption">
+                            {{#each styles}}
+                            <option value="{{ value }}" {{#if selected}}selected{{/if}}>{{ localize label }}</option>
+                            {{/each}}
+                        </select>
+                    </div>
+                    <p class="hint">{{ localize "DCM.Handbook.JournalStyleHint" }}</p>
+                </div>
+            </fieldset>
         </div>
-        <div class="form-group">
-            <label>{{ localize "DCM.Type.Backgrounds" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="backgrounds"
-                    {{#if options.backgrounds}}checked{{/if}}
-                />
-            </div>
-        </div>
-       <div class="form-group">
-            <label>{{ localize "DCM.Type.Feats" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="feats"
-                    {{#if options.feats}}checked{{/if}}
-                />
-            </div>
-        </div>
-       <div class="form-group">
-            <label>{{ localize "DCM.Type.Spells" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="spells"
-                    {{#if options.spells}}checked{{/if}}
-                />
-            </div>
-        </div>
-    </fieldset>
-    
-    <fieldset data-application-part="content-config">
-        <legend>{{ localize "DCM.Handbook.ContentConfiguration" }}</legend>
-        <div class="form-group">
-            <label>{{ localize "DCM.Handbook.ExistingPages" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="existingPages"
-                    {{#if options.existingPages}}checked{{/if}}
-                />
-            </div>
-            <p class="hint">{{ localize "DCM.Handbook.ExistingPagesHint" }}</p>
-        </div>
-        <div class="form-group">
-            <label>{{ localize "DCM.Handbook.OverridePages" }}</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption"
-                    name="overridePages"
-                    {{#if options.overridePages}}checked{{/if}}
-                    {{#if noOverrideSet}}disabled{{/if}}
-                />
-            </div>
-            <p class="hint" {{#if noOverrideSet}}style="text-decoration: line-through;"{{/if}}>
-                {{ localize "DCM.Handbook.OverridePagesHint" }}
-            </p>
-            {{#if noOverrideSet}}
-                <i>{{ localize "DCM.Handbook.NoOverride" }}</i>
-            {{/if}}
-        </div>
-    </fieldset>
-  </div>
-  <div class="column" style="float:right; padding-left:4px;">
-    <fieldset data-application-part="journal-config">
-        <legend>{{ localize "DCM.Handbook.JournalConfiguration" }}</legend>
-        <!-- <div class="form-group is-checkbox">
-            <label>Create Handbook Journals</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="createAsJournals"
-                    {{#if options.createAsJournals}}checked{{/if}}
-                />
-            </div>
-            <p class="hint">Creates the player handbook as a set of journals in folder in your Journal Directory</p>
-        </div> -->
-
-        <!-- <div class="form-group is-checkbox">
-            <label>Create Handbook Compendium</label>
-            <div class="form-fields">
-                <dcm-checkbox
-                    class="compendium-checkbox"
-                    data-action="toggleOption",
-                    name="createAsJournals"
-                    {{#if options.createAsJournals}}checked{{/if}}
-                />
-            </div>
-            <p class="hint">Creates the player handbook as compendium that functions similarly to the Player Handbook module (access the table of contents by opening the compendium)</p>
-        </div> -->
-    
-        <div class="form-group">
-            <label>{{ localize "DCM.Handbook.JournalTitle" }}</label>
-            <div class="form-fields">
-                <input type="text" 
-                    name="folderTitle" 
-                    value="{{folderTitle}}" 
-                    placeholder="{{defaultFolderTitle}}" 
-                    data-dtype="String"
-                />
-            </div>
-            <p class="hint">{{ localize "DCM.Handbook.JournalTitleHint" }}</p>
-        </div>
-
-        <div class="form-group">
-            <label>{{ localize "DCM.Handbook.JournalStyle" }}</label>
-            <div class="form-fields">
-                <select name="styleOption">
-                    {{#each styleOptions}}
-                        <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
-                    {{/each}}
-                </select>
-            </div>
-            <p class="hint">{{ localize "DCM.Handbook.JournalStyleHint" }}</p>
-        </div>
-    </fieldset>
-
-</div>
-</menu>
-
-</div>
-
+    </div>
+</section>

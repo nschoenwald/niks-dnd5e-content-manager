@@ -1,70 +1,55 @@
-{{#*inline ".packs"}}
-
-<fieldset class="card packs-section tab {{cssClass}}">
-    <legend>{{ localize label }}</legend>
-    <menu class="packs-list unlist {{ type }}">
-        {{#if (gt entries.length 1)}}
-        <li class="pack-list-row all">
-            <label class="checkbox">
-                <dcm-checkbox name="all-{{ name }}" {{ checked checked }} data-type="pack"
-                                category="{{ itemType }}"
-                                data-action="selectAll"
-                                {{#if indeterminate}}indeterminate{{/if}}></dcm-checkbox>
-                <span class="title">{{ localize "DCM.Common.All" }}</span>
-            </label>
-        </li>
-        <hr/>
-        {{/if}}
-        {{#each entries}}
-        <li class="pack-list-row">
-            <label class="checkbox compendium-checkbox">
-                <dcm-checkbox 
-                    data-action="selectPack"
-                    name="{{ uuid }}" 
-                    {{ checked checked }} 
-                    {{#if fixed}}disabled{{/if}}
-                    data-type="pack"
-                    category="{{ ../itemType }}"
-                ></dcm-checkbox>
-                <div class="compendium-row-label">
-                    <span class="title">{{ label }}</span>
-                    <span class="source">({{ name }})</span>
-                </div>
-            </label>
-        </li>
-        {{/each}}
-    </menu>
-</fieldset>
-
-{{/inline}}
-
 <section class="pack-selector">
-
-
     <div class="source-title-row">
-        <p class="title roboto-condensed-upper">{{label}}</p>
-
-        <div class="enabled-toggle">
-            <label class="dcm-slide-toggle">
-            <dcm-slide-toggle data-action="toggleEnabled" name="{{type}}" {{#if enabled}}checked{{/if}}>    
-            <!-- <div class="slide-toggle-track">
-                <div class="slide-toggle-thumb"></div>
-            </div> -->
-            </dcm-slide-toggle>
+        <p class="title roboto-condensed-upper">{{ label }}</p>
+        <label class="enabled-toggle">
+            <input type="checkbox" data-change="toggleEnabled" {{ checked enabled }}>
             <span>{{ localize "DCM.SourceSelector.ApplyManagement" }}</span>
-            </label>
-        </div>
-    </div>  
+        </label>
+    </div>
 
-    {{#if isSpellList}}
-        <div class="filter note roboto-condensed-upper">
-            <p>{{ localize "DCM.Common.WorkInProgress" }}</p>
-            <p>{{ localize "DCM.SourceSelector.SpellListNote" }}</p>
-        </div>
-    {{/if}}
+    <div class="filter note">
+        <p>{{ localize (ifThen isSpellList "DCM.SourceSelector.SpellListNote" "DCM.SourceSelector.Hint") }}</p>
+    </div>
 
-
-    {{#each tab}}
-        {{> ".packs" this}}
+    {{#each packages}}
+    <fieldset class="card packs-section">
+        <legend>{{ label }}</legend>
+        <menu class="packs-list unlist">
+            {{#if (gt entries.length 1)}}
+            <li class="pack-list-row all">
+                <label class="checkbox">
+                    <input type="checkbox" data-change="selectAll" {{ checked checked }} {{#if indeterminate}}data-indeterminate{{/if}}>
+                    <span class="title">{{ localize "DCM.Common.All" }}</span>
+                </label>
+            </li>
+            {{/if}}
+            {{#each entries}}
+            <li class="pack-list-row" data-name="{{ searchName }}">
+                <label class="checkbox pack-toggle" data-tooltip="{{ id }}">
+                    <input type="checkbox" name="{{ id }}" data-change="selectPack" {{ checked on }} {{ disabled fixed }}>
+                    <span class="title">{{ label }}</span>
+                    {{#if count}}<span class="count">({{ count }})</span>{{/if}}
+                </label>
+                {{#if hiddenInSystem}}
+                <button type="button" class="unbutton hidden-in-system" data-action="enableInSystem" data-pack="{{ id }}"
+                        data-tooltip="{{ localize 'DCM.SourceSelector.HiddenInSystem' }}"
+                        aria-label="{{ localize 'DCM.SourceSelector.HiddenInSystem' }}">
+                    <i class="fas fa-triangle-exclamation" inert></i>
+                </button>
+                {{/if}}
+                {{#if canAuto}}
+                <label class="checkbox auto-toggle" data-tooltip="{{ localize 'DCM.SourceSelector.AutoHint' }}">
+                    <input type="checkbox" name="{{ id }}" data-change="toggleAuto" {{ checked auto }}>
+                    <span>{{ localize "DCM.SourceSelector.Auto" }}</span>
+                </label>
+                {{/if}}
+            </li>
+            {{/each}}
+        </menu>
+    </fieldset>
+    {{else}}
+    <div class="filter note roboto-condensed-upper">
+        <p>{{ localize "DCM.Common.NoResults" }}</p>
+    </div>
     {{/each}}
 </section>

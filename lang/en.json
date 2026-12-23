@@ -5,11 +5,11 @@
       "SelectAll": "Select All",
       "Cancel": "Cancel",
       "Delete": "Delete",
-      "WorkInProgress": "Work In Progress",
       "NoResults": "No results found",
       "World": "World",
       "SystemSource": "D&D 5E Core",
-      "Unknown": "Unknown"
+      "Unknown": "Unknown",
+      "OpenManual": "Open the manual"
     },
     "Type": {
       "Items": "Items",
@@ -21,13 +21,9 @@
       "Species": "Species",
       "Races": "Races",
       "Backgrounds": "Backgrounds",
-      "Monsters": "Monsters"
-    },
-    "Metadata": {
-      "Type": "Type",
-      "LevelSchool": "Level | School",
-      "Class": "Class",
-      "FeatType": "Feat Type"
+      "Monsters": "Monsters",
+      "Vehicles": "Vehicles",
+      "Facilities": "Bastion Facilities"
     },
     "Group": {
       "Module": "Module",
@@ -39,7 +35,8 @@
       "Name": "Name",
       "Journal": "Journal",
       "Class": "Class",
-      "FeatType": "Feat Type"
+      "FeatType": "Feat Type",
+      "Level": "Level"
     },
     "Settings": {
       "SourceMenu": {
@@ -78,7 +75,7 @@
       },
       "InjectItemButton": {
         "Name": "Add Item Toggle",
-        "Hint": "Adds toggle to item sheets to directly enable/disable without opening the configuration menu"
+        "Hint": "Adds an entry to the menu of compendium items, monsters and vehicles to allow or hide them without opening the configuration"
       },
       "FilterQuickInsert": {
         "Name": "Filter Quick Insert Results",
@@ -92,26 +89,31 @@
         "Name": "Filter Hero Mancer Options",
         "Hint": "Filter player options shown by Hero-Mancer (if installed)"
       },
-      "PlayerHandbookOptions": {
-        "Name": "Player Handbook Options"
-      },
       "OverrideCompendium": {
         "Name": "Handbook Override Compendium",
-        "Hint": "Compendium to search for custom Class, Subclass, Species, and Background Journal Pages. If the desired compendium isn't present, reload Foundry",
+        "Hint": "Compendium to search for custom Class, Subclass, Species, and Background Journal Pages",
         "None": "<No Override Compendium>",
         "Default": "<Default | DCM Overrides>",
         "Create": "<Create Default Compendium>"
+      },
+      "NotifyNewContent": {
+        "Name": "Notify About New Content",
+        "Hint": "After login, shows a message when modules have added entries or compendiums you haven't reviewed yet."
       }
     },
     "SourceSelector": {
       "Title": "Compendium Source Selector",
       "ApplyManagement": "Apply Management",
-      "SpellListNote": "Some Compendiums cannot be unselected as Spell Lists loaded by modules cannot currently be unloaded."
+      "SpellListNote": "Some Compendiums cannot be unselected as Spell Lists loaded by modules cannot currently be unloaded.",
+      "Hint": "Tick the compendiums to take content from. Players only see content from these. With \"Allow new entries\", everything added to a compendium later is available to players right away; otherwise you decide about each new entry.",
+      "Auto": "Allow new entries",
+      "AutoHint": "Entries added to this compendium later are available to players without a review. Your current selection stays as it is; if nothing is selected yet, everything is allowed.",
+      "HiddenInSystem": "Switched off in D&D 5e's own compendium sources, so the Compendium Browser doesn't show it. Click to switch it on.",
+      "OpenContent": "Choose content"
     },
     "ContentSelector": {
       "Title": "Choose Available Content",
       "SidebarButton": "Configure Player Content",
-      "OpenTooltip": "Open Content Selector",
       "OpenSourceConfig": "Open Source Config",
       "SelectedCount": "{selected}/{total} Selected",
       "Column": {
@@ -119,14 +121,15 @@
         "Source": "Source",
         "Module": "Module"
       },
-      "NeedV4": "You need to update to D&D5E v4 or higher to manage spell lists",
       "SpellListNote": "Spell lists are only updated when the game is reloaded. In addition, spell lists loaded by modules cannot be unloaded.",
       "NoSources": "No compendium sources selected.",
       "ManagementDisabled": "Managing {type} disabled",
       "ReloadTitle": "Reload Page?",
       "ReloadContent": "Changing spell lists only takes effect when Foundry is reloaded. Reload now?",
       "NoIdentifier": "No identifier",
-      "UntitledJournal": "Untitled Journal"
+      "UntitledJournal": "Untitled Journal",
+      "Level": "Level {level}",
+      "ToggleGroup": "Collapse or expand this group"
     },
     "Sidebar": {
       "SearchLabel": "Search results",
@@ -139,17 +142,19 @@
       "AllModules": "All Modules",
       "SourceFilter": "Source:",
       "AllSources": "All Sources",
-      "NoSource": "No Source"
-    },
-    "EnableMenu": {
-      "Title": "Choose Filtered Types",
-      "Hint": "Select which item types to enable filtering"
+      "NoSource": "No Source",
+      "ClearSearch": "Clear search"
     },
     "ClearMenu": {
       "Title": "Clear Content",
-      "Sources": "Clear Compendium source configuration and reset enabled",
-      "Selections": "Clear approved content selections",
-      "Warning": "WARNING: This operation cannot be reversed"
+      "Warning": "WARNING: This operation cannot be reversed",
+      "Missing": "Tidy up",
+      "MissingHint": "Forgets compendiums and entries that no longer exist, for example from modules you removed or switched off.",
+      "ResetSources": "Reset sources",
+      "ResetSourcesHint": "Switches all sources and all filtering off, so players see everything. Your selections are kept for when you switch a source on again.",
+      "ResetSelections": "Reset selections",
+      "ResetSelectionsHint": "Forgets every allowed entry. Types with active filtering show players nothing until you select something.",
+      "Done": "The settings were cleared."
     },
     "Export": {
       "Title": "Export Settings",
@@ -162,15 +167,14 @@
       "Import": "Import",
       "NoFile": "No file selected. Please choose a file to import.",
       "Success": "Settings imported successfully!",
-      "ParseError": "Failed to parse the file. Ensure it is valid JSON.",
-      "ReadError": "Failed to read the file. Please try again."
+      "ParseError": "Failed to parse the file. Ensure it is valid JSON."
     },
     "ItemToggle": {
-      "Enable": "Enable Item in DCM",
-      "Disable": "Disable Item in DCM",
-      "SourceDisabled": "Item Source Disabled in DCM: Open Source Config",
-      "Enabled": "{name} is now enabled in DCM.",
-      "Disabled": "{name} is now disabled in DCM."
+      "Enable": "Allow for Players (DCM)",
+      "Disable": "Hide from Players (DCM)",
+      "SourceDisabled": "Not a Source in DCM: Configure Sources",
+      "Enabled": "{name} is now available to players.",
+      "Disabled": "{name} is now hidden from players."
     },
     "GMView": {
       "Enable": "Show all content (GM View)",
@@ -188,10 +192,9 @@
       "ExistingPagesHint": "Use class and subclass pages found in compendiums in this world instead of generating basic ones.",
       "OverridePages": "Override Pages",
       "OverridePagesHint": "Use user-provided pages from the override compendium instead of using those found in other compendiums.",
-      "NoOverride": "No override compendium configured",
       "JournalConfiguration": "Handbook Journal Configuration",
       "JournalTitle": "Title",
-      "JournalTitleHint": "Title used for the generated handbook and/or compendium. If a folder or compendium with a matching title already exists, its content will be replaced",
+      "JournalTitleHint": "Name of the folder for the journals. Journals created there before are replaced.",
       "JournalStyle": "Journal Style",
       "JournalStyleHint": "Choose the journal style used for the generated journals.",
       "DefaultStyle": "Default Style",
@@ -214,7 +217,11 @@
         "Background": "Background",
         "AbilityScores": "Ability Scores",
         "Feat": "Feat"
-      }
+      },
+      "NoOverrideHint": "No override compendium configured. You can choose one in the module settings.",
+      "Creating": "Creating player option journals…",
+      "NothingToShow": "No journal created, because nothing is allowed for: {types}",
+      "Failed": "These journals could not be created: {types}. See the console (F12) for details."
     },
     "Override": {
       "Label": "DCM Overrides",
@@ -223,14 +230,10 @@
         "Class": "Class",
         "Background": "Background",
         "Species": "Species"
-      }
+      },
+      "Failed": "The override compendium could not be created. See the console (F12) for details."
     },
     "Feat": {
-      "EpicBoon": "Epic Boon",
-      "FightingStyle": "Fighting Style",
-      "General": "General Feat",
-      "Origin": "Origin Feat",
-      "Feat": "Feat",
       "Unspecified": "Unspecified Feat Type"
     },
     "Monster": {
@@ -238,12 +241,32 @@
     },
     "Notify": {
       "SaveFailed": "{module}: Failed to save a setting. See the console (F12) for details.",
-      "NoContent": "{module}: {type} filtering is enabled but no content is selected — filtering for this type is disabled"
+      "Dnd5eSourcesEnabled": "Also switched on in D&D 5e's compendium sources: {names}",
+      "NothingAllowed": "DnD Content Manager: Filtering is on, but nothing is allowed for: {types}. Players see none of it."
     },
     "Migration": {
       "BothActive": "{module}: The original \"DnD Content Manager\" module is also active in this world. Disable it and keep only \"Nik's DnD Content Manager\".",
       "Failed": "{module}: Could not copy your settings from the previous module version. See the console (F12) for details.",
       "Done": "{module}: Your settings were copied from the previous module version. Reloading…"
+    },
+    "NewContent": {
+      "Title": "New Content",
+      "Badge": "New",
+      "Notification": "DnD Content Manager: {count} new entries or compendiums to review. Open them with the button in the Compendium sidebar.",
+      "SidebarTooltip": "Review new content ({count})",
+      "Intro": "This was added since your last review. Ticked entries become available to your players; the others stay hidden and aren't offered again.",
+      "NewCompendium": "New compendium from {module}",
+      "Choice": {
+        "Hide": "Keep hidden",
+        "All": "Allow everything",
+        "Pick": "Choose entries…"
+      },
+      "Open": "Open entry",
+      "Later": "Decide later",
+      "Save": "Save selection",
+      "AllowAll": "Allow everything",
+      "Close": "Close",
+      "None": "Nothing new. You have reviewed everything."
     }
   }
 }

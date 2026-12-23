@@ -1,118 +1,86 @@
 {{#*inline ".packs"}}
-
-<fieldset class="card packs-section tab {{cssClass}}">
+<fieldset class="card packs-section">
     <legend>{{ label }}</legend>
-
-    <menu class="packs-list unlist {{ type }}">
-
+    <menu class="packs-list unlist">
         {{#if (gt entries.length 1)}}
         <li class="compendium-list-row all">
             <label class="checkbox">
-                <dcm-checkbox name="all-{{ type }}" {{ checked checked }} data-type="pack"
-                                category="{{ category }}"
-                                data-action="selectAll"
-                                {{#if indeterminate}}indeterminate{{/if}}></dcm-checkbox>
+                <input type="checkbox" data-change="selectAll" {{ checked checked }}>
                 <span class="title select-all">{{ localize "DCM.Common.SelectAll" }}</span>
                 <span class="title selected-count">{{ localize "DCM.ContentSelector.SelectedCount" selected=selected total=entries.length }}</span>
-                <button class="toggle-content-button"
-                    data-action="togglePackContent">
-                    <i class="fas fa-arrow-up"></i>
-                </button>
             </label>
+            <button type="button" class="toggle-content-button" data-action="togglePackContent" aria-expanded="true"
+                    aria-label="{{ localize 'DCM.ContentSelector.ToggleGroup' }}">
+                <i class="fas fa-arrow-up" inert></i>
+            </button>
         </li>
         {{/if}}
 
-        <div class="compendium-content">
+        <li class="compendium-list-row header-row">
+            <div class="compendium-row-label header-labels">
+                <div class="left-text">
+                    <span class="title">{{ localize "DCM.ContentSelector.Column.Item" }}</span>
+                </div>
+                <div class="right-text">
+                    <span class="source">{{ localize "DCM.ContentSelector.Column.Source" }}</span>
+                    <span class="module">{{ localize "DCM.ContentSelector.Column.Module" }}</span>
+                </div>
+            </div>
+        </li>
 
-            <li class="compendium-list-row header-row">
-                <div class="compendium-row-label header-labels">
+        {{#each entries}}
+        <li class="compendium-list-row" data-name="{{ searchName }}">
+            <a class="entity-link" data-action="openItem" data-id="{{ uuid }}">
+                <img class="compendium-icon" src="{{ img }}" width="35" height="35" loading="lazy" decoding="async" alt="">
+            </a>
+            <label class="checkbox compendium-checkbox">
+                <input type="checkbox" name="{{ uuid }}" data-change="selectEntry" {{ checked checked }} {{ disabled fixed }}>
+                <div class="compendium-row-label">
                     <div class="left-text">
-                        <span class="title">{{ localize "DCM.ContentSelector.Column.Item" }}</span>
+                        <div class="name name-stacked">
+                            <span class="title">{{ label }}{{#if isNew}} <span class="dcm-new-badge">{{ localize "DCM.NewContent.Badge" }}</span>{{/if}}</span>
+                            <span class="metadata">{{ metadata }}</span>
+                        </div>
                     </div>
                     <div class="right-text">
-                        <span class="source">{{ localize "DCM.ContentSelector.Column.Source" }}</span>
-                        <span class="module">{{ localize "DCM.ContentSelector.Column.Module" }}</span>
+                        <span class="source">{{ sourceName }}</span>
+                        <span class="module">{{ moduleName }}</span>
                     </div>
                 </div>
-            </li>
-
-            {{#each entries}}
-                <li class="compendium-list-row" data-name="{{ searchName }}">
-
-                    <a class="entity-link" draggable="true" data-entity="Item" data-action="openItem", 
-                        data-id="{{ uuid }}">
-                        <img class="compendium-icon" src="{{ img }}" width="20" height="20" loading="lazy" decoding="async" alt="">
-                    </a>
-
-                    <label class="checkbox compendium-checkbox">
-                        <dcm-checkbox 
-                            class="compendium-checkbox"
-                            data-action="selectPack"
-                            name="{{ uuid }}" 
-                            {{ checked checked }} 
-                            {{#if fixed}}disabled{{/if}}
-                            data-type="pack"
-                            category="{{ ../category }}"
-                        ></dcm-checkbox>
-
-                        <div class="compendium-row-label">
-                            <div class="left-text">
-                                <div class="name name-stacked">
-                                    <span class="title">{{ label }}</span>
-                                    <span class="metadata">{{ metadata }}</span>
-                                </div>
-                            </div>
-                            <div class="right-text">
-                                <span class="source">{{ sourceName }}</span>
-                                <span class="module">{{ moduleName }}</span>
-                            </div>
-                        </div>
-                    </label>
-                </li>
-            {{/each}}
-        </div>
-
+            </label>
+        </li>
+        {{/each}}
     </menu>
 </fieldset>
-
 {{/inline}}
 
 <section class="content-selector">
-    {{#if isSpelllist}}
-        {{#if isV3}}
-            <div class="filter note roboto-condensed-upper">
-                <p>{{ localize "DCM.ContentSelector.NeedV4" }}</p>
-            </div>
-        {{else}}
-            <div class="filter note roboto-condensed-upper">
-                <p>{{ localize "DCM.Common.WorkInProgress" }}</p>
-                <p>{{ localize "DCM.ContentSelector.SpellListNote" }}</p>
-            </div>
-        {{/if}}
+    {{#if isSpellList}}
+    <div class="filter note roboto-condensed-upper">
+        <p>{{ localize "DCM.ContentSelector.SpellListNote" }}</p>
+    </div>
     {{/if}}
 
-    {{#if enabled}}
-        {{#if entries.length}}
-            {{#each entries}}
-                {{> ".packs" this}}
-            {{/each}}
-            <div class="filter note roboto-condensed-upper no-search-results" hidden>
-                <p>{{ localize "DCM.Common.NoResults" }}</p>
-            </div>
-        {{else}}
-            {{#if numSources}}
-                <div class="filter note roboto-condensed-upper">
-                    <p>{{ localize "DCM.Common.NoResults" }}</p>
-                </div>
-            {{else}}
-                <div class="filter note roboto-condensed-upper">
-                    <p>{{ localize "DCM.ContentSelector.NoSources" }}</p>
-                </div>
-            {{/if}} 
-        {{/if}}
-    {{else}}
-        <div class="filter note roboto-condensed-upper">
-            <p>{{ localize "DCM.ContentSelector.ManagementDisabled" type=type }}</p>
+    {{#if (not enabled)}}
+    <div class="filter note roboto-condensed-upper">
+        <p>{{ localize "DCM.ContentSelector.ManagementDisabled" type=label }}</p>
+        <button type="button" data-action="openSources"><i class="fas fa-cog" inert></i> {{ localize "DCM.ContentSelector.OpenSourceConfig" }}</button>
+    </div>
+    {{else if entries.length}}
+        {{#each entries}}
+            {{> ".packs" this}}
+        {{/each}}
+        <div class="filter note roboto-condensed-upper no-search-results" hidden>
+            <p>{{ localize "DCM.Common.NoResults" }}</p>
         </div>
+    {{else if numSources}}
+    <div class="filter note roboto-condensed-upper">
+        <p>{{ localize "DCM.Common.NoResults" }}</p>
+    </div>
+    {{else}}
+    <div class="filter note roboto-condensed-upper">
+        <p>{{ localize "DCM.ContentSelector.NoSources" }}</p>
+        <button type="button" data-action="openSources"><i class="fas fa-cog" inert></i> {{ localize "DCM.ContentSelector.OpenSourceConfig" }}</button>
+    </div>
     {{/if}}
 </section>

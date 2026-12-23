@@ -1,4 +1,4 @@
-//Custom code for enriching source - very heavily based on the version in DND5E core. Will remove this once v3.3.1 support no longer needed
+// Source labels for raw index entries, based on dnd5e's SourceField, which only works on documents
 
 // Get book from module metadata
 function getModuleBook(pkg) {

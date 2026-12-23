@@ -1,3 +1,34 @@
+### 14.7.0
+New Features:
+- New content review: when a module update or a new module adds content, you get a message after login and a button in the Compendium sidebar. It lists everything new, and one click makes it available to your players. You can also pick single entries or decide later
+- Vehicles and bastion facilities can now be managed too
+- "Allow new entries" for each source: everything added to that compendium later is available to players automatically
+- When you allow something, its compendium is also switched on in D&D 5e's own compendium sources. A warning triangle shows sources that are still switched off there
+- The allow/hide entry in the sheet menu (⋮) now also works for monsters and vehicles
+- Clear Settings can tidy up entries of modules you removed
+
+Improvements:
+- Changes reach all connected players right away, without a reload, including open Compendium Browsers
+- The in-game manual is rewritten. Open it with the question mark in the title bar of the module's windows
+- The source menu shows how many entries each compendium has and leaves out compendiums without any
+- The windows can be resized
+- Large selections save faster, and the player journals are created much faster
+- Turning a source off keeps your selection for later, and turning it on again no longer brings back entries you had unticked
+
+Bug Fixes:
+- Class features are no longer hidden in Quick Insert and Spotlight Omnisearch when feats are filtered
+- Players can now read the generated player journals. Before, they couldn't open them
+- Creating the class journal no longer fails when a subclass is selected but its class isn't. Empty class descriptions, the missing class of spell lists and stray commas are fixed too
+- The override compendium works when you choose your own, and in languages other than English
+- Exporting and loading settings works without Quick Insert and Spotlight Omnisearch installed, and includes all settings
+- Clear Settings no longer turns on filtering for everything
+- Checkboxes can be used with the keyboard, and the search field in the source menu keeps its text
+- The allow/hide entry no longer appears on items that aren't from a compendium
+
+Other Changes:
+- Requires Foundry 14.371 and D&D 5e 6.1.2 or newer
+- A type that is managed without anything selected now hides everything of that type. Your existing settings are converted so that players see the same as before
+
 ### 14.6.1
 Improvements:
 - French translation: The module filter is in French too, reviewed by Kameleau. Thank you!

@@ -1,357 +1,90 @@
-import { warn } from "../lib.mjs";
-import { getSetting, SETTINGS } from "../settings.mjs";
-import { makeJournal, getAllItems, addPages, makePage, htmlTable, getPremadeJournalPages, itemInPremadeJournalPages } from "./common.mjs";
+import { SETTINGS } from "../settings.mjs";
+import {
+    copyPage, createHandbookJournal, findOverridePage, getOverridePages, htmlTable, link, loadAllowedItems, makePage
+} from "./common.mjs";
 
-function makeItemPage(title, itemUuid) {
-    return makePage(
-        title,
-        `<p>@Embed[${itemUuid} caption=false]</p>`,
-        1
-    )
+/** First page of a journal: an introduction above the index. */
+function makeIndexPage(label, content) {
+    return makePage(label, `<p>${game.i18n.format("DCM.Handbook.IndexIntro", { label })}</p>${content}`);
 }
 
-function makeIndexPage(label, itemGroups) {
-    const entries = [...itemGroups.keys().map(
-        k => {
-            const entries = itemGroups.get(k).pages.map(page => `<li>@UUID[.${page.id}]{${page.name}}</li>`).join("\n")
-            return `<ul class="columns-two">${entries}</ul>`
-        }
-    )]
+const makeList = links => `<ul class="columns-two">${links.map(l => `<li>${l}</li>`).join("\n")}</ul>`;
 
-    const content = `<p>${game.i18n.format("DCM.Handbook.IndexIntro", { label })}</p>${entries}`
-
-    return makePage(
-        label,
-        content,
-        1,
-        -1
-    )
+/** Formats ability names as "Strength, Dexterity and Constitution", or "Any" for all of them. */
+function formatAbilities(abilities) {
+    if (abilities.length === Object.keys(CONFIG.DND5E.abilities).length) return game.i18n.localize("DCM.Handbook.AnyAbility");
+    if (abilities.length < 2) return abilities[0] ?? game.i18n.localize("DCM.Handbook.NotSet");
+    return game.i18n.format("DCM.Handbook.AbilityList", { list: abilities.slice(0, -1).join(", "), last: abilities.at(-1) });
 }
 
-async function makeBackgroundIndexPage(label, itemGroups) {
+/** Table with the ability scores and feat each background gives (2024 rules). */
+async function makeBackgroundTable(backgrounds) {
+    const getGrants = b => (b.advancement?.byType.ItemGrant ?? []).flatMap(g => g.configuration.items.map(i => i.uuid));
+    const granted = await dnd5e.utils.bulkFromUuid(new Set(backgrounds.flatMap(getGrants)));
+    const notSet = game.i18n.localize("DCM.Handbook.NotSet");
 
-    const entries = await Promise.all([...itemGroups.keys().map(
-        async k => {
-            if (!CONFIG.dndContentManager.systemV3 && CONFIG.dndContentManager.modernRules) {
-                return createBackgroundTable(itemGroups.get(k).items)
-            } else {
-                const list = itemGroups.get(k).pages.map(item => `<li>@UUID[.${item.id}]{${item.name}}</li>`).join("\n")
-                return `<ul class="columns-two">${list}</ul>`
-            }
-            
-        }
-    )])
-
-    const content = `<p>${game.i18n.format("DCM.Handbook.IndexIntro", { label })}</p>${entries.join("<hr/>")}`
-
-    return makePage(
-        label,
-        content,
-        1,
-        -1
-    )
-}
-
-function makeGroupedIndexPage(label, itemTypeMap) {
-    const pageOrder = [...itemTypeMap.keys()].sort((a,b) => a.localeCompare(b))
-    const entries = pageOrder.map(
-        k => {
-            const itemGroup = itemTypeMap.get(k);
-            const pageId = itemGroup.page.id;
-            const entries = itemGroup.items.map(item => `<li>@UUID[.${pageId}#${item.name.slugify()}]{${item.name}}</li>`).join("\n")
-            
-            //Add headers only if there is more than one type
-            if (itemTypeMap.size > 0) {
-                return `<h2>${itemGroup.label}</h2><ul class="columns-two">${entries}</ul>`
-            } else {
-                return `<ul class="columns-two">${entries}</ul>`
-            }
-            
-        }
-    )
-
-    const content = `<p>${game.i18n.format("DCM.Handbook.IndexIntro", { label })}</p>${entries}`
-
-    return makePage(
-        label,
-        content,
-        1,
-        -1
-    )
-}
-
-function makeCombinedPage(label, items) {
-    const content = items.map(
-        item => 
-            `<h2>@UUID[${item.uuid}]{${item.name}}</h2><p>@Embed[${item.uuid} caption=false inline=true]</p><hr/>`
-    ).join("\n")
-
-    return makePage(
-        label, 
-        content, 
-        1
-    )
-
-}
-
-
-/**
- * Formats an array of ability scores into a readable string
- * 
- * @param {Array<string>} abilities - Array of ability score labels
- * @returns {string} Formatted string (e.g., "Strength, Dexterity and Constitution" or "Any")
- */
-function formatAbilityScoreText(abilities) {
-    if (abilities.length === 6) return game.i18n.localize("DCM.Handbook.AnyAbility");
-    
-    return abilities.length === 1 
-        ? abilities[0] 
-        : game.i18n.format("DCM.Handbook.AbilityList", { list: abilities.slice(0, -1).join(", "), last: abilities[abilities.length - 1] });
-}
-
-
-/**
- * Creates an HTML table displaying background information including ability scores and feats
- * 
- * @param {Array<string>} backgrounds - Array of background UUIDs to process
- * @returns {Promise<string>} HTML table containing background information
- * 
- * Table Format:
- * | Background (linked) | Ability Score Improvements | Feat (linked) |
- */
-async function createBackgroundTable(backgrounds) {
-    // Define table column headers
-    const headers = ["Background", "AbilityScores", "Feat"].map(k => game.i18n.localize(`DCM.Handbook.Column.${k}`));
-    
-    // Process each background to create table rows
-    const rows = await Promise.all(backgrounds.map(async backgroundUuid => {
-        // Load background data from UUID
-        const background = await fromUuid(backgroundUuid);
-
-        if (background === null) {
-            warn(`Background ${backgroundUuid} not found`);
-            return null
-        }
-        
-        // Initialize default row with linked background name
-        const tableRow = [
-            `@UUID[${background.uuid}]{${background.name}}`,
-            game.i18n.localize("DCM.Handbook.NotSet"),
-            game.i18n.localize("DCM.Handbook.NotSet")
-        ];
-        
-        // If no advancement data, return default row
-        const adv = background.advancement;
-        if (!adv) return tableRow;
-        
-        // Process Ability Score Improvements
-        if (adv.byType.AbilityScoreImprovement?.length > 0) {
-            const abilityConfig = adv.byType.AbilityScoreImprovement[0].configuration;
-            
-            // Get available ability score options (those not locked)
-            const allowedAbilities = Object.keys(abilityConfig.fixed)
-                .filter(ability => !abilityConfig.locked.has(ability))
-                .map(ability => CONFIG.DND5E.abilities[ability].label);
-            
-            // Format ability score text
-            tableRow[1] = formatAbilityScoreText(allowedAbilities);
-        }
-        
-        // Process Feat Grants
-        if (adv.byType.ItemGrant?.length > 0) {
-            for (const grant of adv.byType.ItemGrant) {
-                // Load and filter for feat items
-                const grantedItems = await Promise.all(
-                    grant.configuration.items.map(item => fromUuid(item.uuid))
-                );
-                const feats = grantedItems.filter(item => item?.type === "feat");
-                
-                // Add first feat found to table
-                if (feats.length > 0) {
-                    tableRow[2] = `@UUID[${feats[0].uuid}]{${feats[0].name}}`;
-                    break; // Stop after finding first feat
-                }
-            }
-        }
-        
-        return tableRow;
-    })).then(rows => rows.filter(row => row !== null));
-    
-    // Generate and return final HTML table
-    return htmlTable(headers, rows);
-}
-
-
-/**
- * Asynchronously creates and sorts item pages based on their names.
- * @async
- * @function
- * @param {string[]} items - An array of item UUIDs to process.
- * @param {Map<string, Object>} premadePages - An array of premade journal pages to check for existing items.
- * @returns {Promise<Object>} A promise that resolves to an object containing:
- *   - `sortedPages` {Object[]} - An array of sorted page objects.
- *   - `sortedItems` {string[]} - An array of sorted item UUIDs.
- *
- * @throws {Error} If an error occurs during the creation or sorting of item pages.
- */
-async function createSortedItemPages(items, premadePages) {
-
-    // Create array of page and item pairs
-    const pairs = await Promise.all(items.map(async itemUuid => {
-        const item = await fromUuid(itemUuid);
-        if (item === null) {
-            warn(`Item ${itemUuid} not found`);
-            return null
-        }
-
-        let page = itemInPremadeJournalPages(premadePages, item) 
-        if (!page) {
-            page = await makeItemPage(item.name, item.uuid);
-        }
-
-        return {
-            page,
-            item: itemUuid,
-            name: item.name // Store name for sorting
-        };
-    })).then(pages => pages.filter(page => page !== null));
-    
-    // Sort pairs by name
-    pairs.sort((a, b) => a.name.localeCompare(b.name));
-    
-    // Separate sorted pairs back into pages and items
-    return {
-        sortedPages: pairs.map(pair => pair.page),
-        sortedItems: pairs.map(pair => pair.item)
-    };
-}
-
-/**
- * Determines if custom content should be used based on settings and content availability
- * @param {Array} content - Custom content array from settings
- * @returns {boolean} Whether to use custom content
- */
-function shouldUseCustomContent(itemtype, content) {
-    return getSetting(SETTINGS[itemtype].enabled) && content.length > 0;
-}
-
-/**
- * Creates appropriate index page based on item type
- * @param {string} itemtype - Type of items in the journal
- * @param {Array} pages - Array of journal pages
- * @returns {Promise<Page>} The created index page
- */
-async function createIndexPage(itemtype, items, pages) {
-    const indexData = new Map([
-        [itemtype, {
-            label: SETTINGS[itemtype].label,
-            items: items,
-            pages: pages
-        }]
-    ]);
-    
-    return itemtype === "background"
-        ? await makeBackgroundIndexPage(SETTINGS[itemtype].label, indexData)
-        : await makeIndexPage(SETTINGS[itemtype].label, indexData);
-}
-
-
-/**
- * Creates an itembook journal with pages for each item and an index page
- * @param {string} itemtype - Type of items to include in the journal (e.g., "background")
- * @param {string} folder - Destination folder for the journal
- * @param {boolean} overridePages - Whether to use premade override pages
- * @param {string} sheet - Sheet template to use
- * @returns {Promise<Journal>} The created journal with all pages
- */
-export async function createItembook(itemtype, folder, overridePages, sheet) {
-    // Get configuration settings for this item type
-    const content = getSetting(SETTINGS[itemtype].content);
-    
-    // Determine which items to include - either from content setting or get all items
-    const items = (shouldUseCustomContent(itemtype, content) 
-        ? content 
-        : await getAllItems(SETTINGS[itemtype].subtype))
-    
-
-    let premadePages = new Map()
-    if (overridePages) {
-        premadePages = await getPremadeJournalPages(itemtype);
-    }
-    
-    // Create individual pages for each item, sorted alphabetically
-    const { sortedPages, sortedItems } = await createSortedItemPages(items, premadePages);
-
-    // Create the main journal
-    const journal = await makeJournal(
-        SETTINGS[itemtype].label,
-        sheet,
-        itemtype,
-        folder
+    return htmlTable(
+        ["Background", "AbilityScores", "Feat"].map(k => game.i18n.localize(`DCM.Handbook.Column.${k}`)),
+        backgrounds.map(background => {
+            const scores = background.advancement?.byType.AbilityScoreImprovement?.[0]?.configuration;
+            const abilities = scores && Object.entries(CONFIG.DND5E.abilities)
+                .filter(([key]) => (key in scores.fixed) && !scores.locked.has(key)).map(([, a]) => a.label);
+            const feat = getGrants(background).map(uuid => granted.get(uuid)).find(i => i?.type === "feat");
+            return [
+                link(background.uuid, background.name),
+                abilities ? formatAbilities(abilities) : notSet,
+                feat ? link(feat.uuid, feat.name) : notSet
+            ];
+        })
     );
-    
-    // Add item pages to journal
-    await addPages(journal, sortedPages);
-    
-    // Create and add appropriate index page
-    const indexPage = await createIndexPage(itemtype, sortedItems, journal.pages);
-    await addPages(journal, [indexPage]);
-    
-    return journal;
 }
 
+/**
+ * Creates a journal with one page per item (species, backgrounds).
+ * @returns {Promise<JournalEntry|null>} Null if there is nothing to show.
+ */
+export async function createItembook(type, folder, { overridePages, styleOption }) {
+    const items = await loadAllowedItems(type);
+    if (!items.length) return null;
+    const label = SETTINGS[type].label;
 
+    const overrides = overridePages ? await getOverridePages(type) : new Map();
+    const pages = items.map(item => {
+        const override = findOverridePage(overrides, item);
+        return override ? copyPage(override, { name: item.name, title: { show: true, level: 1 } })
+            : makePage(item.name, `<p>@Embed[${item.uuid} caption=false]</p>`);
+    });
 
+    const index = (type === "background") && (dnd5e.settings.rulesVersion === "modern")
+        ? await makeBackgroundTable(items)
+        : makeList(pages.map(p => link(`.${p._id}`, p.name)));
+    return createHandbookJournal({
+        title: label, type, folder, sheet: styleOption, pages: [makeIndexPage(label, index), ...pages]
+    });
+}
 
-export async function createGroupedItembook(itemtype, defaultName, folder, sheet) {
-    const content = getSetting(SETTINGS[itemtype].content)
-    const items = getSetting(SETTINGS[itemtype].enabled) && content.length > 0 ? 
-        content : await getAllItems(SETTINGS[itemtype].subtype);
+/**
+ * Creates a journal with one page per kind of item, listing all of them (feats).
+ * @returns {Promise<JournalEntry|null>} Null if there is nothing to show.
+ */
+export async function createGroupedItembook(type, folder, { styleOption }) {
+    const items = await loadAllowedItems(type);
+    if (!items.length) return null;
+    const label = SETTINGS[type].label;
 
-    const itemTypeMap = new Map();
-    await Promise.all(items.map(async itemUuid => {
-        const item = await fromUuid(itemUuid);
+    const groups = [...Map.groupBy(items, i => i.system.type.subtype || "")].map(([subtype, groupItems]) => {
+        const typeLabel = groupItems[0].system.type.label;
+        const name = subtype && typeLabel ? game.i18n.format("DCM.Handbook.ItemTypePlural", { type: typeLabel }) : label;
+        const page = makePage(name, groupItems.map(item =>
+            `<h2>${link(item.uuid, item.name)}</h2><p>@Embed[${item.uuid} caption=false inline=true]</p>`).join("\n<hr>\n"));
+        return { name, page, items: groupItems };
+    }).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
 
-        if (item === null) {
-            warn(`Item ${itemUuid} not found`);
-            return null
-        }
-
-        const type = item.system.type.subtype || "unknown"
-        if (!itemTypeMap.has(type)) {
-            itemTypeMap.set(type, 
-                {
-                    label: item.system.type.label ? game.i18n.format("DCM.Handbook.ItemTypePlural", { type: item.system.type.label }) : defaultName,
-                    items: [item]
-                }
-            )
-        } else {
-            itemTypeMap.get(type).items.push(item)
-        }
-    })).then(results => results.filter(item => item !== null))
-
-    await Promise.all(itemTypeMap.keys()
-        .map(async k => {
-            const itemGroup = itemTypeMap.get(k)
-            const items = itemGroup.items.sort((a,b) => a.name.localeCompare(b.name));
-            itemGroup.page = await makeCombinedPage(itemGroup.label, items)
-            return itemGroup.page
-        }
-    ))
-
-    const journal = await makeJournal(SETTINGS[itemtype].label, sheet, itemtype, folder)
-    
-    await Promise.all([...itemTypeMap.keys()].sort((a,b) => a.localeCompare(b))
-        .map(async k => {
-            const itemGroup = itemTypeMap.get(k);
-            itemGroup.page = (await addPages(journal, [itemGroup.page]))[0]
-            return itemGroup
-        }
-    ))
-
-    const index = await makeGroupedIndexPage(SETTINGS[itemtype].label, itemTypeMap)
-
-    await addPages(journal, [index])
-    return journal
-
+    const index = groups.map(({ name, page, items: groupItems }) => {
+        const list = makeList(groupItems.map(i => link(`.${page._id}#${i.name.slugify()}`, i.name)));
+        return groups.length > 1 ? `<h2>${name}</h2>${list}` : list;
+    }).join("\n");
+    return createHandbookJournal({
+        title: label, type, folder, sheet: styleOption, pages: [makeIndexPage(label, index), ...groups.map(g => g.page)]
+    });
 }

@@ -1,89 +1,48 @@
-import { log } from "../lib.mjs";
+import { error } from "../lib.mjs";
 import { SETTINGS } from "../settings.mjs";
 import { createClassbook } from "./create-classbook.mjs";
 import { createGroupedItembook, createItembook } from "./create-itembook.mjs";
 import { createSpellbook } from "./create-spellbook.mjs";
 
+/** Journals by the option that switches them on. */
+const BOOKS = {
+    class: ["class", createClassbook],
+    races: ["race", (folder, options) => createItembook("race", folder, options)],
+    backgrounds: ["background", (folder, options) => createItembook("background", folder, options)],
+    feats: ["feat", (folder, options) => createGroupedItembook("feat", folder, options)],
+    spells: ["spell", createSpellbook]
+};
+
 /**
- * Creates various player handbook journals based on provided options
- * 
- * @param {Object} options - Configuration options for handbook creation
- * @param {string} [options.folderTitle] - Title of the folder to store journals in
- * @param {boolean} [options.existingPages] - Whether to reuse existing pages
- * @param {string} [options.styleOption] - Style template to use for journals
- * @param {boolean} [options.class] - Whether to create class handbook
- * @param {boolean} [options.races] - Whether to create races handbook
- * @param {boolean} [options.backgrounds] - Whether to create backgrounds handbook
- * @param {boolean} [options.feats] - Whether to create feats handbook
- * @returns {Promise<void>} Resolves when all handbooks are created
+ * Creates the handbook journals.
+ * @param {object} options
+ * @param {string} [options.folderTitle]      Folder for the journals; empty for the default.
+ * @param {boolean} [options.existingPages]   Reuse class pages from compendiums.
+ * @param {boolean} [options.overridePages]   Use pages from the override compendium.
+ * @param {string} [options.styleOption]      Journal sheet class.
+ * @param {boolean} [options.class]           One switch per journal, see BOOKS.
  */
 export async function createHandbooks(options) {
-    // Get or create the target folder if specified
-    let folder = null;
-    options.folderTitle ||= game.i18n.localize("DCM.Handbook.DefaultFolderTitle");
-    if (options.folderTitle) {
-        folder = await getOrCreateFolder(options.folderTitle);
+    const title = options.folderTitle || game.i18n.localize("DCM.Handbook.DefaultFolderTitle");
+    const folder = game.journal.folders.getName(title) ?? await Folder.implementation.create({ name: title, type: "JournalEntry" });
+
+    const empty = [];
+    const failed = [];
+    let created = 0;
+    for (const [option, [type, create]] of Object.entries(BOOKS)) {
+        if (!options[option]) continue;
+        const label = SETTINGS[type].label;
+        try {
+            if (await create(folder, options)) created++;
+            else empty.push(label);
+        } catch (err) {
+            error(`Could not create the ${type} journal`, err);
+            failed.push(label);
+        }
     }
 
-    // Rebuild index for fast filtering
-    await CONFIG.dndContentManager.index.rebuild()
-    
-    // Initialize array to track handbook creation promises
-    const journalPromises = [];
-    
-    // Create requested handbooks
-    if (options.class) {
-        log("Creating class handbook")
-        journalPromises.push(
-            createClassbook(folder, options.existingPages, options.overridePages, options.styleOption)
-        );
-    }
-    
-    if (options.races) {
-        log("Creating Species handbook")
-        journalPromises.push(
-            createItembook("race", folder, options.overridePages, options.styleOption)
-        );
-    }
-    
-    if (options.backgrounds) {
-        log("Creating Background handbook")
-        journalPromises.push(
-            createItembook("background", folder, options.overridePages, options.styleOption)
-        );
-    }
-    
-    if (options.feats) {
-        log("Creating Feat handbook")
-        journalPromises.push(
-            createGroupedItembook("feat", SETTINGS.feat.label, folder, options.styleOption)
-        );
-    }
-
-    if (options.spells) {
-        log("Creating Spell handbook")
-        journalPromises.push(
-            createSpellbook(folder, options.styleOption)
-        );
-    }
-    
-    // Wait for all handbooks to be created and notify user
-    await Promise.all(journalPromises);
-    ui.notifications.notify(game.i18n.localize("DCM.Handbook.Created"));
-}
-
-/**
- * Gets an existing folder by name or creates a new one
- * 
- * @param {string} folderName - Name of the folder to find or create
- * @returns {Promise<Folder>} The existing or newly created folder
- */
-async function getOrCreateFolder(folderName) {
-    const existingFolder = game.journal.folders.getName(folderName);
-    if (existingFolder) return existingFolder;
-    
-    return await Folder.create({
-        name: folderName,
-        type: "JournalEntry"
-    });
+    const notify = (level, key, types) => ui.notifications[level](game.i18n.format(key, { types: types.join(", ") }));
+    if (created) ui.notifications.info(game.i18n.localize("DCM.Handbook.Created"));
+    if (empty.length) notify("warn", "DCM.Handbook.NothingToShow", empty);
+    if (failed.length) notify("error", "DCM.Handbook.Failed", failed);
 }

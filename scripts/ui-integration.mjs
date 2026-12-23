@@ -1,49 +1,36 @@
-import { SourceSelector } from "./apps/source-selector.mjs";
 import { ContentSelector } from "./apps/content-selector.mjs";
+import { NewContentReview } from "./apps/new-content.mjs";
 import { PlayerHandbookMenu } from "./apps/player-handbook.mjs";
-import { addContent, removeContent } from "./content-management.mjs";
-import { log } from "./lib.mjs";
+import { SourceSelector } from "./apps/source-selector.mjs";
+import { enableDnd5eSources } from "./dnd5e-sources.mjs";
+import { index } from "./index.mjs";
+import { getNewContentCount } from "./new-content.mjs";
+import { setAllowed } from "./rules.mjs";
 import { canModifySettings, getSetting, SETTINGS } from "./settings.mjs";
 
-//Code for buttons which are injected into headers of Core DND5e apps
-
 /**
- * Reads whether an item's source is enabled in DCM and whether the item itself is selected.
- * The index is rebuilt first (synchronous) so the state matches the current settings.
- * @param {Item} item
- * @returns {{sourceEnabled: boolean, selected: boolean}}
+ * Adds the DCM toggle to a compendium entry's header controls (the ⋮ menu). Called from synchronous hooks, so it must
+ * not await anything: controls added after the hook returns are ignored. The state is read again on click.
+ * @param {DocumentSheetV2} app
+ * @param {ApplicationHeaderControlsEntry[]} controls - Modified in place.
  */
-function getItemToggleState(item) {
-    const index = CONFIG.dndContentManager.index;
-    index.rebuild();
-    return {
-        sourceEnabled: index.itemSourceInIndex(item),
-        selected: index.itemInIndex("Item", item.type, item.uuid)
-    };
-}
+function addToggleControl(app, controls) {
+    const doc = app.document;
+    // Only compendium entries are managed. Items on actors and contents of containers can't be toggled on their own
+    if (!doc?.pack || doc.isEmbedded || doc.system.container) return;
+    const type = index.getType(doc.documentName, doc.type);
+    if (!type || (type === "feat" && doc.system.type.value !== "feat")) return;
 
-/**
- * Adds the DCM toggle to the item sheet's header controls (the ⋮ menu).
- * Called from the synchronous getHeaderControlsItemSheet5e hook, so it must not await anything:
- * controls added after the hook returns are ignored. V14 builds the menu each time it opens; V13 builds
- * it once per sheet render. The state is therefore read again when the entry is clicked.
- * @param {ItemSheet5e} app - The item sheet application.
- * @param {ApplicationHeaderControlsEntry[]} controls - The header controls, modified in place.
- */
-function injectItemButton(app, controls) {
-    const item = app.document;
-    if (!item) return;
+    const isSource = () => index.isSource(type, doc.pack);
+    const isAllowed = () => index.isAllowed({
+        documentName: doc.documentName, type: doc.type, uuid: doc.uuid, featType: doc.system.type?.value
+    });
 
-    //If item type not managed, don't add a control
-    const itemIndexType = CONFIG.dndContentManager.index.getItemIndexType(item);
-    if (itemIndexType === null) return;
-
-    const { sourceEnabled, selected } = getItemToggleState(item);
-    let label = selected ? "DCM.ItemToggle.Disable" : "DCM.ItemToggle.Enable";
-    let icon = selected ? "fa-solid fa-eye" : "fa-solid fa-eye-slash";
-    if (!sourceEnabled) {
-        label = "DCM.ItemToggle.SourceDisabled";
-        icon = "fa-solid fa-ban";
+    let icon = "fa-solid fa-ban";
+    let label = "DCM.ItemToggle.SourceDisabled";
+    if (isSource()) {
+        icon = isAllowed() ? "fa-solid fa-eye" : "fa-solid fa-eye-slash";
+        label = isAllowed() ? "DCM.ItemToggle.Disable" : "DCM.ItemToggle.Enable";
     }
 
     controls.unshift({
@@ -51,73 +38,88 @@ function injectItemButton(app, controls) {
         icon,
         label,
         onClick: () => {
-            const state = getItemToggleState(item);
-            if (!state.sourceEnabled) {
-                new SourceSelector(itemIndexType).render(true);
+            if (!isSource()) {
+                SourceSelector.open(type);
                 return;
             }
-            if (state.selected) {
-                removeContent(itemIndexType, [item.uuid]);
-                ui.notifications.info(game.i18n.format("DCM.ItemToggle.Disabled", { name: item.name }));
-            } else {
-                addContent(itemIndexType, [item.uuid]);
-                ui.notifications.info(game.i18n.format("DCM.ItemToggle.Enabled", { name: item.name }));
-            }
+            const allow = !isAllowed();
+            setAllowed(type, [doc.uuid], allow);
+            if (allow) enableDnd5eSources([doc.pack]);
+            ui.notifications.info(game.i18n.format(allow ? "DCM.ItemToggle.Enabled" : "DCM.ItemToggle.Disabled",
+                { name: doc.name }));
         }
     });
 }
 
-/**
- * Injects buttons into the Compendiun sidebar of the Foundry VTT interface to open the configuration menu
- * and Player Handbook generator.
- * @param {HTMLElement} html - The HTML element representing the sidebar where the buttons will be injected.
- */
-function injectCompendiumButtons(html) {
-    log("Injecting sidebar buttons")
-
-    const div = document.createElement("div")
-    div.classList.add("dcm-button-row")
-    div.appendChild(ContentSelector.createSidebarButton())
-    div.appendChild(PlayerHandbookMenu.createSidebarButton())
-
-    const headerActions = html.querySelector(".header-actions");
-    headerActions.prepend(div);
-
-    log(headerActions)
+/** Creates a button for the Compendium sidebar. */
+function createSidebarButton({ classes, icon, label, onClick }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.classList.add(...classes);
+    const text = game.i18n.localize(label);
+    if (icon) {
+        button.innerHTML = `<i class="${icon}" inert></i>`;
+        button.dataset.tooltip = text;
+        button.setAttribute("aria-label", text);
+    } else button.textContent = text;
+    button.addEventListener("click", onClick);
+    return button;
 }
 
-/**
- * Registers the Interface buttons - needs to be done pre-render step in init
- */
+/** Shows the number of new entries on the sidebar button, and hides the button when there are none. */
+function updateNewContentButton(count = getNewContentCount()) {
+    for (const button of document.querySelectorAll(".dcm-button-row .new-content-button")) {
+        button.hidden = !count;
+        button.querySelector(".count").textContent = count;
+        const label = game.i18n.format("DCM.NewContent.SidebarTooltip", { count });
+        button.dataset.tooltip = label;
+        button.setAttribute("aria-label", label);
+    }
+}
+
+/** Adds the module's buttons to the top of the Compendium sidebar. */
+function injectSidebarButtons(app, html) {
+    if (!canModifySettings() || html.querySelector(".dcm-button-row")) return;
+    const row = document.createElement("div");
+    row.classList.add("dcm-button-row");
+
+    const newContent = createSidebarButton({
+        classes: ["new-content-button"],
+        icon: "fas fa-sparkles",
+        label: "DCM.NewContent.Title",
+        onClick: () => NewContentReview.open()
+    });
+    newContent.insertAdjacentHTML("beforeend", '<span class="count"></span>');
+
+    row.append(
+        createSidebarButton({
+            classes: ["content-manager-button"],
+            label: "DCM.ContentSelector.SidebarButton",
+            onClick: () => ContentSelector.open()
+        }),
+        newContent,
+        createSidebarButton({
+            classes: ["player-handbook-button"],
+            icon: "fas fa-book-sparkles",
+            label: "DCM.Handbook.SidebarTooltip",
+            onClick: () => PlayerHandbookMenu.open()
+        })
+    );
+    html.querySelector(".header-actions")?.prepend(row);
+    updateNewContentButton();
+}
+
+/** Registers the sidebar buttons. Must run before the sidebar is first rendered. */
 export function registerInterfaceButtons() {
-    if (getSetting(SETTINGS.injectCompendiumButtons)) {
-        Hooks.on("renderCompendiumDirectory", (app, html, data) => {
-            if (canModifySettings()) {
-                log("Adding compendium sidebar buttons")
-                injectCompendiumButtons(html)
-            }
-        })
-    }
-    log("Registered interface buttons");
+    if (!getSetting(SETTINGS.injectCompendiumButtons)) return;
+    Hooks.on("renderCompendiumDirectory", injectSidebarButtons);
+    Hooks.on("dcm.newContentChecked", updateNewContentButton);
 }
 
-/**
- * Registers the System buttons - needs to be done post system initialisation
- *  in ready step
- */
+/** Registers the toggle on compendium entries, for users who can change the module's settings. */
 export function registerSystemButtons() {
-
-    //Only users who can change the module's settings get the item toggle
-    if (!canModifySettings()) {
-        return
-    }
-
-    if (getSetting(SETTINGS.injectItemButton)) {
-        // dnd5e 5.x/6.x item sheets are ApplicationV2 (ItemSheet5e); the old ItemSheet5e2 hook no longer fires.
-        Hooks.on("getHeaderControlsItemSheet5e", (app, controls) => {
-            injectItemButton(app, controls)
-        })
-    }
-
-    log("Registered system buttons");
+    if (!canModifySettings() || !getSetting(SETTINGS.injectItemButton)) return;
+    Hooks.on("getHeaderControlsItemSheet5e", addToggleControl);
+    Hooks.on("getHeaderControlsNPCActorSheet", addToggleControl);
+    Hooks.on("getHeaderControlsVehicleActorSheet", addToggleControl);
 }

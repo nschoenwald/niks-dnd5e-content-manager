@@ -1,99 +1,43 @@
-import { exportSettings, importSettings } from "./export.mjs";
-import { log } from "./lib.mjs";
-import { getSetting, SETTINGS, MODULE_LABEL, MODULE_NAME, LEGACY_MODULE_NAME } from "./settings.mjs";
-import { Version } from "./version-utils.mjs";
+import { log, warn, error } from "./lib.mjs";
+import { readLegacyType, RULES_VERSION } from "./rules.mjs";
+import {
+    canModifySettings, getSetting, setSetting, SETTINGS, MODULE_LABEL, MODULE_NAME, LEGACY_MODULE_NAME
+} from "./settings.mjs";
+
+const LEGACY_PREFIX = `${LEGACY_MODULE_NAME}.`;
+const NEW_PREFIX = `${MODULE_NAME}.`;
+
+/* -------------------------------------------- */
+/*  Lists -> rules per compendium (14.7.0)      */
+/* -------------------------------------------- */
 
 /**
- * Handles a bug from v1.1.0 where user settings were not copied to world settings
+ * Converts the source and content lists used before 14.7.0 into rules. Until this has run, every client converts them
+ * in memory (see rules.mjs), so players joining first see the right content too. The old Setting documents are kept,
+ * so an older version of the module still finds them.
  */
-function v111MigrationRegisterSettings() {
-    SETTINGS.itemtypes.forEach(i => {
-        const item = SETTINGS[i];
-        game.settings.register(MODULE_NAME, item.sources,
-            {
-                config: false,
-                type: Array,
-                default: []
-            }
-        ),
-        game.settings.register(MODULE_NAME, item.content,
-            {
-                config: false,
-                type: Array,
-                default: []
-            }
-        )
-        game.settings.register(MODULE_NAME, item.enabled, 
-            {
-                config: false,
-                type: Boolean,
-                default: true
-            }
-        )
-    })
-}
+export async function migrateToRules() {
+    if (getSetting(SETTINGS.dataVersion) >= RULES_VERSION) return;
+    const isResponsible = game.users.activeGM ? game.users.activeGM.isSelf : canModifySettings();
+    if (!isResponsible) return;
 
-/**
- * Displays the changelog by rendering the most recent page of a specific journal entry.
- * 
- * This function retrieves a journal entry from a Compendium using its UUID. If the journal
- * is found, it identifies the most recent page and renders the journal sheet, displaying
- * the changelog. If the journal is not found, it logs a message and exits.
- * 
- * @async
- * @function showChangelog
- * @returns {Promise<void>} Resolves when the changelog is displayed or logs a message if no journal is found.
- */
-export async function showChangelog() {
-
-    const currentVersion = CONFIG.dndContentManager.version;
-    const lastVersion = Version.fromString(getSetting(SETTINGS.lastLoadedVersion));
-
-    if (currentVersion.equals(lastVersion)) {
-        return
+    // Read everything first: the "enabled" settings are overwritten below
+    const converted = SETTINGS.itemtypes.map(type => [type, readLegacyType(type)]);
+    for (const [type, { rules, enabled }] of converted) {
+        // New worlds have nothing to convert
+        if (Object.keys(rules).length) await setSetting(SETTINGS[type].rules, rules, { rethrow: true });
+        if (enabled !== getSetting(SETTINGS[type].enabled)) {
+            await setSetting(SETTINGS[type].enabled, enabled, { rethrow: true });
+        }
     }
-
-    const journal = await fromUuid(
-        `Compendium.${MODULE_NAME}.dcm-journals.JournalEntry.TwVIF5nUDBsdcWxs`
-    );
-    if (!journal) {
-        log("No journal found, not showing changelog")
-        return
-    }
-    const mostRecentPage = journal.pages.contents[journal.pages.contents.length - 1];
-    journal.sheet.render(true, {pageId: mostRecentPage.id});
-}
-
-/**
- * Checks current and last loaded versions and handles any necessary migrations
- */
-export function handleMigrations() {
-    const currentVersion = CONFIG.dndContentManager.version;
-    const lastVersion = Version.fromString(getSetting(SETTINGS.lastLoadedVersion));
-
-    if (currentVersion.equals(lastVersion)) {
-        return false
-    }
-
-    if (lastVersion.equals(new Version(1,1,0))) {
-        log("Migration: Copying user settings to migrate to world settings")
-        v111MigrationRegisterSettings();
-        CONFIG.dndContentManager.migrationData = exportSettings();
-
-        Hooks.once("ready", () => {
-            log("Migration: Writing to world settings")
-            importSettings(CONFIG.dndContentManager.migrationData)
-            CONFIG.dndContentManager.migrationData = null;
-        })
-    }
+    await setSetting(SETTINGS.dataVersion, RULES_VERSION, { rethrow: true });
+    log("Migration: converted sources and selections to rules per compendium");
 }
 
 /* -------------------------------------------- */
 /*  Migration from the old module ID (14.2.0)   */
 /* -------------------------------------------- */
 
-const LEGACY_PREFIX = `${LEGACY_MODULE_NAME}.`;
-const NEW_PREFIX = `${MODULE_NAME}.`;
 
 /**
  * Points compendium references inside a stored setting value at this module's journal pack.
@@ -123,7 +67,7 @@ export function migrateLegacyClientSettings() {
             log(`Migration: copied client setting ${key} to ${newKey}`);
         }
     } catch (e) {
-        console.warn(`${MODULE_LABEL} | Could not migrate client settings from ${LEGACY_MODULE_NAME}`, e);
+        warn(`Could not migrate client settings from ${LEGACY_MODULE_NAME}: ${e.message}`);
     }
 }
 
@@ -138,7 +82,7 @@ export async function migrateLegacyWorldSettings() {
     if (game.modules.get(LEGACY_MODULE_NAME)?.active) {
         ui.notifications.warn(game.i18n.format("DCM.Migration.BothActive", { module: MODULE_LABEL }), { permanent: true });
     }
-    if (!game.users.activeGM?.isSelf) return false;
+    if (!game.users.activeGM?.isSelf || (getSetting(SETTINGS.dataVersion) >= RULES_VERSION)) return false;
 
     const storage = game.settings.storage.get("world");
     const toCreate = [];
@@ -153,7 +97,7 @@ export async function migrateLegacyWorldSettings() {
     try {
         await Setting.implementation.createDocuments(toCreate);
     } catch (e) {
-        console.error(`${MODULE_LABEL} | Could not migrate settings from ${LEGACY_MODULE_NAME}`, e);
+        error(`Could not migrate settings from ${LEGACY_MODULE_NAME}`, e);
         ui.notifications.error(game.i18n.format("DCM.Migration.Failed", { module: MODULE_LABEL }), { permanent: true });
         return false;
     }

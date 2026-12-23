@@ -1,9 +1,9 @@
 {
   "id": "niks-dnd5e-content-manager",
   "title": "Nik's DnD Content Manager",
-  "version": "14.6.1",
+  "version": "14.7.0",
   "compatibility": {
-    "minimum": "13",
+    "minimum": "14.371",
     "maximum": "14",
     "verified": "14.371"
   },
@@ -36,8 +36,8 @@
         "id": "dnd5e",
         "type": "system",
         "compatibility": {
-          "minimum": "5.3",
-          "verified": "6.1.0"
+          "minimum": "6.1.2",
+          "verified": "6.1.2"
         }
       }
     ]

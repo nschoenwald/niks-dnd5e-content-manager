@@ -1,244 +1,166 @@
-import { setSetting, getSetting, SETTINGS, MODULE_NAME } from "../settings.mjs";
-import { log } from "../lib.mjs";
-import { addSources, removeSources } from "../source-management.mjs";
-import { forceSpotlightRebuild } from "../integrations/spotlight.mjs";
-import { SlideToggleElement } from "../elements/slide-toggle.mjs";
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api
+import { getPackageTitle, getPacksFor, listEntries } from "../content.mjs";
+import { enableDnd5eSources, isHiddenByDnd5e } from "../dnd5e-sources.mjs";
+import { MODULE_NAME } from "../settings.mjs";
+import { convertRuleMode, emptyRule, getRules, getSources, isTypeEnabled, setSourcesOn, setTypeEnabled, updateRules }
+    from "../rules.mjs";
+import { getFixedSpellListPacks } from "../spell-lists.mjs";
+import { createHeaderButton, SelectorApplication } from "./selector-base.mjs";
 
-// Sourceelector.js
-export class SourceSelector extends HandlebarsApplicationMixin(ApplicationV2) {
-    constructor(startTab="class", 
-        onClose=null
-    ) {
-        super();
-        this.tabGroups.primary = startTab;
-        this.currentFilters = {name: null}
-        this.onCloseFunc = () => onClose && onClose();
-        log("Creating Source Selection window")
-    }
-
-    _onClose() {
-        
-        if (CONFIG.dndContentManager.forceRebuild) {
-            forceSpotlightRebuild();
-        }
-
-        this.onCloseFunc()
-    }
-
-
+/** Chooses which compendiums are sources for each content type, and what happens to entries added to them later. */
+export class SourceSelector extends SelectorApplication {
     static DEFAULT_OPTIONS = {
-            tag: "form",
-            window: {
-                title: "DCM.SourceSelector.Title",
-                icon: "fas fa-book-open-reader",
-                resizeable: true
-            },
-            id: 'compendium-selector',
-            classes: ["dcm dnd5e2 dialog-lg compendium-browser selector"],
-            position: {
-                width: 900,
-                height: 800,
-              },
-            actions: {
-                selectPack: SourceSelector.#onSelectPack,
-                selectAll: SourceSelector.#onSelectAll,
-                clearSearch: SourceSelector.#onClearSearch,
-                changeTab: SourceSelector.#onChangeTab,
-                toggleEnabled: SourceSelector.#onToggleEnable
-              },
-    }
+        id: "compendium-selector",
+        window: { title: "DCM.SourceSelector.Title", icon: "fas fa-book-open-reader" },
+        actions: {
+            enableInSystem: SourceSelector.#onEnableInSystem
+        }
+    };
 
-    
     static PARTS = {
-        sidebar: {
-            template: `modules/${MODULE_NAME}/templates/parts/tab-selector.html`
-        },
-        content: {
-            template: `modules/${MODULE_NAME}/templates/parts/pack-selector.html`
-        },
+        sidebar: { template: `modules/${MODULE_NAME}/templates/parts/tab-selector.html`, scrollable: [""] },
+        content: { template: `modules/${MODULE_NAME}/templates/parts/pack-selector.html`, scrollable: [""] }
+    };
+
+    static CHANGE_ACTIONS = {
+        toggleEnabled: SourceSelector.#onToggleEnabled,
+        selectAll: SourceSelector.#onSelectAll,
+        selectPack: SourceSelector.#onSelectPack,
+        toggleAuto: SourceSelector.#onToggleAuto
+    };
+
+    /** @override */
+    _createHeaderButtons() {
+        return [
+            createHeaderButton("fa-ballot-check", "DCM.SourceSelector.OpenContent", async () => {
+                // Imported here because the content menu imports this one
+                const { ContentSelector } = await import("./content-selector.mjs");
+                ContentSelector.open(this.tabGroups.primary);
+            }),
+            ...super._createHeaderButtons()
+        ];
     }
 
-    static async #onSelectAll(event, target) {
-        const category = target.getAttribute("category")
-        const checked = target.checked;
-        const packs = target.closest(".packs-list").querySelectorAll("dcm-checkbox[data-action=selectPack]")
-
-        target.indeterminate = false;
-        const changedSources = new Array();
-
-        for (const p of packs) {
-            p.checked = checked || p.disabled;
-
-            if (checked) {
-                changedSources.push(p.name)
-            }
-
-            if (!checked && !p.disabled) {
-                changedSources.push(p.name)
-            }
-
-            if (!checked && p.disabled) {
-                target.indeterminate = true
-            }
-        } 
-
-        if (checked) {
-            addSources(category, changedSources)
-        } else {
-            removeSources(category, changedSources);
-        }
+    /** @override */
+    _onClose(options) {
+        super._onClose(options);
+        Hooks.callAll("dcm.recheckNewContent");
+        foundry.applications.instances.get("content-selector")?.refresh();
     }
 
-    static async #onSelectPack(event, target) {
+    /* -------------------------------------------- */
+    /*  Changes                                     */
+    /* -------------------------------------------- */
 
-        //Set pack 'All' box to correct state
-        const pack_list = target.closest(".packs-list")
-        const all_box = pack_list.querySelector("dcm-checkbox[data-action=selectAll]")
-        const siblings = pack_list.querySelectorAll("dcm-checkbox[data-action=selectPack]")
-        
-        //Check number of siblings currently turned on
-        if (all_box) {
-            let n_on = 0;
-            for (const cb of siblings) {
-                if (cb.checked) {
-                    n_on += 1;
-                }
-            }
-            all_box.checked = n_on > 0;
-            all_box.indeterminate = all_box.checked && n_on < siblings.length;
-        }
-
-        //Update setting
-        const category = target.getAttribute("category")
-        if (target.checked) {
-            addSources(category, [target.name])
-        } else {
-            removeSources(category, [target.name])
-        }
-    }
-
-    static #onChangeTab(event, target) {
-        this.tabGroups.primary = target.getAttribute("category")
-        this.render(false);
-    }
-
-    static async #onClearSearch(event, target) {
-        const input = target.closest("search").querySelector(":scope > input");
-        input.value = this.currentFilters.name = null;
+    static #onToggleEnabled(input) {
+        const type = this.tabGroups.primary;
+        setTypeEnabled(type, input.checked);
+        if (input.checked) enableDnd5eSources(getSources(type));
         this.render({ parts: ["content"] });
     }
 
-    static async #onToggleEnable(event, target) {
-        event.stopPropagation();
-        log(`Toggling ${target.name} filtering to ${target.checked}`)
-        setSetting(SETTINGS[target.name].enabled, target.checked)
-        CONFIG.dndContentManager.forceRebuild = true;
+    static #onSelectAll(input) {
+        // Rows hidden by the search stay as they are
+        const boxes = input.closest(".packs-list")
+            .querySelectorAll("li:not([hidden]) > label > [data-change=selectPack]:not(:disabled)");
+        this.#setOn(Array.from(boxes, box => box.name), input.checked);
     }
 
-    _onSearchName(event) {
-        if ( !event.target.matches("search > input[type='text']") ) return;
-        this.currentFilters.name = event.target.value.toLowerCase();
+    static #onSelectPack(input) {
+        this.#setOn([input.name], input.checked);
+    }
+
+    #setOn(packs, on) {
+        setSourcesOn(this.tabGroups.primary, packs, on);
+        if (on) enableDnd5eSources(packs);
         this.render({ parts: ["content"] });
-      }
-    _debouncedSearch = foundry.utils.debounce(this._onSearchName.bind(this), SourceSelector.SEARCH_DELAY);
-
-    _attachFrameListeners() {
-        super._attachFrameListeners();
-        this.element.addEventListener("keydown", this._debouncedSearch, { passive: true });
-      }
-
-
-    _getSourceName(sourceType, sourceId) {
-        if (sourceType === "world") {
-            return game.i18n.localize("DCM.Common.World");
-        };
-        if (sourceType === "system") {
-            return game.i18n.localize("DCM.Common.SystemSource");
-        };
-        return game.modules.get(sourceId).title;
     }
 
-    _getCompendiumOptions(itemType, documentType, selectedCompendia) {
-        const module_packs = new Map();
-        const fixed = CONFIG.dndContentManager.fixed.get(itemType).compendia;
-        game.packs
-            .filter(p => (p.metadata.type === documentType) && p.metadata.packageName !== MODULE_NAME)
-            .filter(p => !this.currentFilters.name 
-                || p.metadata.label.toLowerCase().includes(this.currentFilters.name) 
-                || p.metadata.id.includes(this.currentFilters.name)
-            )
-            .forEach((p) => {
-                if (!module_packs[p.metadata.packageName]) {
-                    module_packs[p.metadata.packageName] = new Array()
-                } 
-                module_packs[p.metadata.packageName].push(p)
-            })
-
-        return Object.keys(module_packs)
-            .filter(k => module_packs[k].length > 0)
-            .map(k => 
-                {
-                    const source = this._getSourceName(
-                        module_packs[k][0].metadata.packageType,
-                        module_packs[k][0].metadata.packageName
-                    );
-                    const entries = module_packs[k].map(p => {             
-                        return {
-                            uuid: p.metadata.id, 
-                            checked: selectedCompendia.has(p.metadata.id) || fixed.has(p.metadata.id),
-                            fixed: fixed.has(p.metadata.id),
-                            label: p.metadata.label,
-                            name: `${p.metadata.id}`
-                        }
-                    })
-                    const n_checked = entries.filter(e => e.checked).length
-                    const all = n_checked === entries.length;
-                    const indeterminate = n_checked > 0 && !all;
-                    return {
-                        name: k,
-                        label: source,
-                        itemType: itemType,
-                        indeterminate,
-                        checked: all || indeterminate,
-                        entries                
-                    }
-                }
-            )
+    static async #onToggleAuto(input) {
+        const type = this.tabGroups.primary;
+        const auto = input.checked;
+        const packId = input.name;
+        const entries = await listEntries(type, game.packs.get(packId));
+        updateRules(type, rules => {
+            const rule = rules[packId] ??= { ...emptyRule(), on: true };
+            // A source without any selection yet: take everything, instead of listing every entry as an exception
+            if (auto && !rule.auto && !rule.ids.length) rule.auto = true;
+            else convertRuleMode(rule, auto, entries.map(e => e.id));
+        });
+        this.render({ parts: ["content"] });
     }
 
-    async _getAllDataOptions() {
+    static async #onEnableInSystem(event, target) {
+        await enableDnd5eSources([target.dataset.pack]);
+        this.render({ parts: ["content"] });
+    }
 
-        const options = {}
-        for (const itemType of SETTINGS.itemtypes) {
-            const setting = SETTINGS[itemType];
-            const sources = await getSetting(setting.sources);
-            const entries = this._getCompendiumOptions(itemType, setting.type, new Set(sources));
-            options[itemType] = entries;
+    /* -------------------------------------------- */
+    /*  Rendering                                   */
+    /* -------------------------------------------- */
+
+    /** @override */
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        this._applySearch();
+        for (const box of this.element.querySelectorAll("[data-indeterminate]")) box.indeterminate = true;
+    }
+
+    /** @override */
+    _applySearch() {
+        for (const section of this.element.querySelectorAll(".pack-selector .packs-section")) {
+            let visible = false;
+            for (const row of section.querySelectorAll("[data-name]")) {
+                row.hidden = !row.dataset.name.includes(this.searchQuery);
+                visible ||= !row.hidden;
+            }
+            section.hidden = !visible;
         }
-        return options;
- 
     }
 
+    /** @override */
     async _prepareContext(options) {
-        // Get current selections from settings
         const context = await super._prepareContext(options);
-        context.tabs = await this._getAllDataOptions()
-        context.categories = SETTINGS.itemtypes.map(i => {
-            const setting = SETTINGS[i];
-            const active = this.tabGroups.primary === i;
-
-            return {id: i, label:setting.label, svg: setting.icon,
-                    group: "primary",
-                    active,
-                    cssClass: active ? "active" : "",
-            }
-        })
-        context.type = this.tabGroups.primary
-        context.enabled = getSetting(SETTINGS[this.tabGroups.primary].enabled)
-        context.tab = context.tabs[this.tabGroups.primary]
-        context.label = SETTINGS[this.tabGroups.primary].label;
-        context.isSpellList = this.tabGroups.primary === "spelllist"
+        context.enabled = isTypeEnabled(context.type);
+        context.packages = await this.#preparePackages(context.type);
         return context;
+    }
+
+    /** The compendiums that can hold a content type, grouped by the package they belong to. */
+    async #preparePackages(type) {
+        const rules = getRules(type);
+        const fixed = type === "spelllist" ? getFixedSpellListPacks() : new Set();
+        const packages = new Map();
+
+        const packs = await Promise.all(getPacksFor(type).map(async pack => {
+            const rule = rules[pack.collection];
+            // Counting spell lists would load every journal
+            const count = type === "spelllist" ? null : (await listEntries(type, pack)).length;
+            return { pack, rule, count };
+        }));
+
+        for (const { pack, rule, count } of packs) {
+            const id = pack.collection;
+            const on = !!rule?.on || fixed.has(id);
+            // Compendiums without this kind of content only clutter the list. Empty world compendiums may get some later
+            if (!count && count !== null && !on && pack.metadata.packageType !== "world") continue;
+            const { packageName } = pack.metadata;
+            if (!packages.has(packageName)) {
+                packages.set(packageName, { name: packageName, label: getPackageTitle(pack), entries: [] });
+            }
+            const label = pack.title;
+            packages.get(packageName).entries.push({
+                id, label, count, on,
+                fixed: fixed.has(id),
+                auto: !!rule?.auto,
+                canAuto: !!rule?.on,
+                hiddenInSystem: on && isHiddenByDnd5e(pack),
+                searchName: `${label} ${id}`.toLowerCase()
+            });
+        }
+
+        return [...packages.values()].map(pkg => {
+            const on = pkg.entries.filter(e => e.on).length;
+            return { ...pkg, checked: on > 0, indeterminate: on > 0 && on < pkg.entries.length };
+        }).sort((a, b) => a.label.localeCompare(b.label, game.i18n.lang));
     }
 }

@@ -5,11 +5,11 @@
       "SelectAll": "Alle auswählen",
       "Cancel": "Abbrechen",
       "Delete": "Löschen",
-      "WorkInProgress": "In Arbeit",
       "NoResults": "Keine Ergebnisse gefunden",
       "World": "Welt",
       "SystemSource": "D&D 5E Grundregeln",
-      "Unknown": "Unbekannt"
+      "Unknown": "Unbekannt",
+      "OpenManual": "Handbuch zum Modul öffnen"
     },
     "Type": {
       "Items": "Gegenstände",
@@ -21,13 +21,9 @@
       "Species": "Spezies",
       "Races": "Völker",
       "Backgrounds": "Hintergründe",
-      "Monsters": "Monster"
-    },
-    "Metadata": {
-      "Type": "Typ",
-      "LevelSchool": "Grad | Schule",
-      "Class": "Klasse",
-      "FeatType": "Talenttyp"
+      "Monsters": "Monster",
+      "Vehicles": "Fahrzeuge",
+      "Facilities": "Bastionseinrichtungen"
     },
     "Group": {
       "Module": "Modul",
@@ -39,7 +35,8 @@
       "Name": "Name",
       "Journal": "Journal",
       "Class": "Klasse",
-      "FeatType": "Talenttyp"
+      "FeatType": "Talenttyp",
+      "Level": "Stufe"
     },
     "Settings": {
       "SourceMenu": {
@@ -78,7 +75,7 @@
       },
       "InjectItemButton": {
         "Name": "Umschalter auf Gegenstandsbögen",
-        "Hint": "Fügt Gegenstandsbögen einen Umschalter hinzu, um den Eintrag direkt zu erlauben oder zu sperren, ohne das Einstellungsmenü zu öffnen."
+        "Hint": "Fügt dem Menü von Gegenständen, Monstern und Fahrzeugen aus Kompendien einen Eintrag hinzu, um sie direkt zu erlauben oder zu verbergen."
       },
       "FilterQuickInsert": {
         "Name": "Quick-Insert-Ergebnisse filtern",
@@ -92,26 +89,31 @@
         "Name": "Hero-Mancer-Optionen filtern",
         "Hint": "Filtert die Spieleroptionen, die Hero Mancer anzeigt (falls installiert)."
       },
-      "PlayerHandbookOptions": {
-        "Name": "Optionen für das Spielerhandbuch"
-      },
       "OverrideCompendium": {
         "Name": "Ersatz-Kompendium für das Handbuch",
-        "Hint": "Kompendium mit eigenen Journalseiten für Klassen, Unterklassen, Spezies und Hintergründe. Fehlt das gewünschte Kompendium, lade Foundry neu.",
+        "Hint": "Kompendium mit eigenen Journalseiten für Klassen, Unterklassen, Spezies und Hintergründe",
         "None": "<Kein Ersatz-Kompendium>",
         "Default": "<Standard | DCM-Ersatzseiten>",
         "Create": "<Standard-Kompendium erstellen>"
+      },
+      "NotifyNewContent": {
+        "Name": "Hinweis auf neue Inhalte",
+        "Hint": "Zeigt nach dem Anmelden eine Meldung, wenn Module Einträge oder Kompendien mitbringen, die du noch nicht geprüft hast."
       }
     },
     "SourceSelector": {
       "Title": "Kompendiumquellen auswählen",
       "ApplyManagement": "Verwaltung anwenden",
-      "SpellListNote": "Manche Kompendien lassen sich nicht abwählen, weil von Modulen geladene Zauberlisten derzeit nicht entladen werden können."
+      "SpellListNote": "Manche Kompendien lassen sich nicht abwählen, weil von Modulen geladene Zauberlisten derzeit nicht entladen werden können.",
+      "Hint": "Wähle die Kompendien, aus denen Inhalte stammen. Spieler sehen nur Inhalte aus diesen Kompendien. Mit „Neue Einträge erlauben“ steht alles, was später zu einem Kompendium hinzukommt, den Spielern sofort zur Verfügung. Sonst entscheidest du über jeden neuen Eintrag.",
+      "Auto": "Neue Einträge erlauben",
+      "AutoHint": "Später hinzukommende Einträge dieses Kompendiums stehen den Spielern ohne Prüfung zur Verfügung. Deine bisherige Auswahl bleibt gleich. Ist noch nichts ausgewählt, wird alles erlaubt.",
+      "HiddenInSystem": "In den Kompendiumquellen von D&D 5e ausgeschaltet und daher im Kompendium-Browser nicht zu sehen. Klicke, um es einzuschalten.",
+      "OpenContent": "Inhalte wählen"
     },
     "ContentSelector": {
       "Title": "Verfügbare Inhalte wählen",
       "SidebarButton": "Spielerinhalte festlegen",
-      "OpenTooltip": "Inhaltsauswahl öffnen",
       "OpenSourceConfig": "Quellen festlegen",
       "SelectedCount": "{selected}/{total} ausgewählt",
       "Column": {
@@ -119,14 +121,15 @@
         "Source": "Quelle",
         "Module": "Modul"
       },
-      "NeedV4": "Um Zauberlisten zu verwalten, brauchst du D&D5E v4 oder neuer.",
       "SpellListNote": "Zauberlisten werden erst beim Neuladen des Spiels aktualisiert. Außerdem können von Modulen geladene Zauberlisten nicht entladen werden.",
       "NoSources": "Keine Kompendiumquellen ausgewählt.",
       "ManagementDisabled": "Verwaltung von {type} ist deaktiviert",
       "ReloadTitle": "Seite neu laden?",
       "ReloadContent": "Geänderte Zauberlisten werden erst nach einem Neuladen von Foundry wirksam. Jetzt neu laden?",
       "NoIdentifier": "Keine Kennung",
-      "UntitledJournal": "Unbenanntes Journal"
+      "UntitledJournal": "Unbenanntes Journal",
+      "Level": "Stufe {level}",
+      "ToggleGroup": "Gruppe ein- oder ausklappen"
     },
     "Sidebar": {
       "SearchLabel": "Ergebnisse durchsuchen",
@@ -139,17 +142,19 @@
       "AllModules": "Alle Module",
       "SourceFilter": "Quelle:",
       "AllSources": "Alle Quellen",
-      "NoSource": "Ohne Quelle"
-    },
-    "EnableMenu": {
-      "Title": "Gefilterte Typen wählen",
-      "Hint": "Wähle, für welche Eintragstypen gefiltert werden soll."
+      "NoSource": "Ohne Quelle",
+      "ClearSearch": "Suche leeren"
     },
     "ClearMenu": {
       "Title": "Inhalte zurücksetzen",
-      "Sources": "Kompendiumquellen zurücksetzen und Verwaltung wieder aktivieren",
-      "Selections": "Erlaubte Inhalte zurücksetzen",
-      "Warning": "ACHTUNG: Das kann nicht rückgängig gemacht werden."
+      "Warning": "ACHTUNG: Das kann nicht rückgängig gemacht werden.",
+      "Missing": "Aufräumen",
+      "MissingHint": "Vergisst Kompendien und Einträge, die es nicht mehr gibt, z. B. aus entfernten oder ausgeschalteten Modulen.",
+      "ResetSources": "Quellen zurücksetzen",
+      "ResetSourcesHint": "Schaltet alle Quellen und die gesamte Filterung aus. Spieler sehen dann alles. Deine Auswahl bleibt erhalten, falls du eine Quelle wieder einschaltest.",
+      "ResetSelections": "Auswahl zurücksetzen",
+      "ResetSelectionsHint": "Vergisst alle erlaubten Einträge. Bei Typen mit aktiver Filterung sehen Spieler nichts, bis du wieder etwas auswählst.",
+      "Done": "Die Einstellungen wurden zurückgesetzt."
     },
     "Export": {
       "Title": "Einstellungen exportieren",
@@ -162,15 +167,14 @@
       "Import": "Importieren",
       "NoFile": "Keine Datei ausgewählt. Bitte wähle eine Datei zum Importieren.",
       "Success": "Einstellungen erfolgreich importiert!",
-      "ParseError": "Die Datei konnte nicht gelesen werden. Prüfe, ob sie gültiges JSON enthält.",
-      "ReadError": "Die Datei konnte nicht gelesen werden. Bitte versuche es erneut."
+      "ParseError": "Die Datei konnte nicht gelesen werden. Prüfe, ob sie gültiges JSON enthält."
     },
     "ItemToggle": {
-      "Enable": "In DCM erlauben",
-      "Disable": "In DCM sperren",
-      "SourceDisabled": "Quelle in DCM nicht ausgewählt: Quellen festlegen",
-      "Enabled": "{name} ist jetzt in DCM erlaubt.",
-      "Disabled": "{name} ist jetzt in DCM gesperrt."
+      "Enable": "Für Spieler erlauben (DCM)",
+      "Disable": "Vor Spielern verbergen (DCM)",
+      "SourceDisabled": "Keine Quelle in DCM: Quellen festlegen",
+      "Enabled": "{name} steht den Spielern jetzt zur Verfügung.",
+      "Disabled": "{name} ist jetzt vor den Spielern verborgen."
     },
     "GMView": {
       "Enable": "Alle Inhalte zeigen (SL-Ansicht)",
@@ -188,10 +192,9 @@
       "ExistingPagesHint": "Verwendet Klassen- und Unterklassenseiten aus den Kompendien dieser Welt, statt einfache Seiten zu erzeugen.",
       "OverridePages": "Ersatzseiten",
       "OverridePagesHint": "Verwendet eigene Seiten aus dem Ersatz-Kompendium statt der Seiten aus anderen Kompendien.",
-      "NoOverride": "Kein Ersatz-Kompendium festgelegt",
       "JournalConfiguration": "Einstellungen für die Handbuch-Journale",
       "JournalTitle": "Titel",
-      "JournalTitleHint": "Titel des erzeugten Handbuchs bzw. Kompendiums. Gibt es schon einen Ordner oder ein Kompendium mit diesem Titel, wird dessen Inhalt ersetzt.",
+      "JournalTitleHint": "Name des Ordners für die Journale. Früher dort erstellte Journale werden ersetzt.",
       "JournalStyle": "Journalstil",
       "JournalStyleHint": "Wähle den Stil der erzeugten Journale.",
       "DefaultStyle": "Standardstil",
@@ -214,7 +217,11 @@
         "Background": "Hintergrund",
         "AbilityScores": "Attributswerte",
         "Feat": "Talent"
-      }
+      },
+      "NoOverrideHint": "Kein Ersatz-Kompendium festgelegt. Du kannst es in den Moduleinstellungen wählen.",
+      "Creating": "Journale mit Spieleroptionen werden erstellt…",
+      "NothingToShow": "Kein Journal erstellt, weil nichts erlaubt ist für: {types}",
+      "Failed": "Diese Journale konnten nicht erstellt werden: {types}. Näheres steht in der Konsole (F12)."
     },
     "Override": {
       "Label": "DCM-Ersatzseiten",
@@ -223,14 +230,10 @@
         "Class": "Klasse",
         "Background": "Hintergrund",
         "Species": "Spezies"
-      }
+      },
+      "Failed": "Das Ersatz-Kompendium konnte nicht erstellt werden. Näheres steht in der Konsole (F12)."
     },
     "Feat": {
-      "EpicBoon": "Epische Gabe",
-      "FightingStyle": "Kampfstil",
-      "General": "Allgemeines Talent",
-      "Origin": "Herkunftstalent",
-      "Feat": "Talent",
       "Unspecified": "Talenttyp nicht angegeben"
     },
     "Monster": {
@@ -238,12 +241,32 @@
     },
     "Notify": {
       "SaveFailed": "{module}: Eine Einstellung konnte nicht gespeichert werden. Details in der Konsole (F12).",
-      "NoContent": "{module}: Das Filtern von {type} ist aktiviert, aber keine Inhalte sind ausgewählt – für diesen Typ wird nicht gefiltert"
+      "Dnd5eSourcesEnabled": "Auch in den Kompendiumquellen von D&D 5e eingeschaltet: {names}",
+      "NothingAllowed": "DnD Content Manager: Die Filterung ist an, aber es ist nichts erlaubt für: {types}. Spieler sehen davon nichts."
     },
     "Migration": {
       "BothActive": "{module}: Das ursprüngliche Modul „DnD Content Manager“ ist in dieser Welt ebenfalls aktiv. Deaktiviere es und behalte nur „Nik's DnD Content Manager“.",
       "Failed": "{module}: Deine Einstellungen konnten nicht aus der vorherigen Modulversion übernommen werden. Details in der Konsole (F12).",
       "Done": "{module}: Deine Einstellungen wurden aus der vorherigen Modulversion übernommen. Seite wird neu geladen…"
+    },
+    "NewContent": {
+      "Title": "Neue Inhalte",
+      "Badge": "Neu",
+      "Notification": "DnD Content Manager: {count} neue Einträge oder Kompendien zu prüfen. Öffne sie über die Schaltfläche in der Kompendium-Seitenleiste.",
+      "SidebarTooltip": "Neue Inhalte prüfen ({count})",
+      "Intro": "Das ist seit deiner letzten Prüfung hinzugekommen. Angehakte Einträge stehen deinen Spielern zur Verfügung, die übrigen bleiben verborgen und werden nicht erneut angeboten.",
+      "NewCompendium": "Neues Kompendium aus {module}",
+      "Choice": {
+        "Hide": "Verborgen lassen",
+        "All": "Alles erlauben",
+        "Pick": "Einträge auswählen…"
+      },
+      "Open": "Eintrag öffnen",
+      "Later": "Später entscheiden",
+      "Save": "Auswahl speichern",
+      "AllowAll": "Alles erlauben",
+      "Close": "Schließen",
+      "None": "Nichts Neues. Du hast alles geprüft."
     }
   }
 }

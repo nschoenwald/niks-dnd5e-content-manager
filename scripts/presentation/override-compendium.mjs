@@ -1,106 +1,60 @@
-import { registerCompendiumOverrideSetting } from "../register-settings.mjs";
-import { getSetting, MODULE_NAME, setSetting, SETTINGS } from "../settings.mjs";
+import { error } from "../lib.mjs";
+import { canModifySettings, getSetting, MODULE_NAME, setSetting, SETTINGS } from "../settings.mjs";
+import { makeOverrideJournal } from "./common.mjs";
 
+const DEFAULT_ID = "world.dcm-overrides";
 
-/**
- * Creates a new override compendium named "DCM Overrides" of type "JournalEntry".
- * The compendium is added to the "world" package and associated with the "dnd5e" system.
- * Predefined journal entries ("Classes", "Subclasses", "Backgrounds", "Species") are created
- * within the new compendium.
- * Displays a notification upon successful creation.
- *
- * @async
- * @function createOverrideCompendium
- * @returns {Promise<void>} Resolves when the compendium and journal entries are created.
- */
+/** Creates the default override compendium, unless it exists, and selects it. */
 export async function createOverrideCompendium() {
-    const newCompendium = await foundry.documents.collections.CompendiumCollection.createCompendium(
-        {
-            name: "dcm-overrides",
-            label: game.i18n.localize("DCM.Override.Label"),
-            type: "JournalEntry",
-            ownership: {ASSISTANT: 'OWNER'},
-            package: "world",
-            system: "dnd5e",
-
+    try {
+        if (!game.packs.has(DEFAULT_ID)) {
+            const pack = await foundry.documents.collections.CompendiumCollection.createCompendium({
+                name: "dcm-overrides",
+                label: game.i18n.localize("DCM.Override.Label"),
+                type: "JournalEntry",
+                ownership: { ASSISTANT: "OWNER" }
+            });
+            const journals = Object.entries({ class: "Class", background: "Background", race: "Species" })
+                .map(([type, key]) => makeOverrideJournal(type, game.i18n.localize(`DCM.Override.Journal.${key}`)));
+            await JournalEntry.implementation.createDocuments(journals, { pack: pack.collection });
+            ui.notifications.info(game.i18n.localize("DCM.Override.Created"));
         }
-    )
-
-    for (const journalKey of ["Class", "Background", "Species"]) {
-        const name = game.i18n.localize(`DCM.Override.Journal.${journalKey}`);
-        await JournalEntry.create({name}, {pack:newCompendium.metadata.id})
+        await setSetting(SETTINGS.overrideCompendium, DEFAULT_ID);
+    } catch (err) {
+        error("Could not create the override compendium", err);
+        ui.notifications.error(game.i18n.localize("DCM.Override.Failed"));
+        await setSetting(SETTINGS.overrideCompendium, "none");
     }
-
-    ui.notifications.info(game.i18n.localize("DCM.Override.Created"))
 }
 
-/**
- * Retrieves the override compendium based on the configured setting.
- *
- * @returns {Compendium|null} The override compendium if configured, or `null` if none is set.
- * - If the setting is "default", it returns the "world.dcm-overrides" compendium.
- * - If the setting is not "none" and not "default", it returns the compendium specified by the setting.
- * - If the setting is "none", it returns `null`.
- */
+/** Before 14.7.0 only a compendium's name was stored, not its full ID, so it was never found. */
+function findPack(value) {
+    return game.packs.get(value) ?? game.packs.find(p => p.metadata.type === "JournalEntry" && p.metadata.name === value);
+}
+
+/** The compendium with the GM's own handbook pages, or null. */
 export function getOverrideCompendium() {
-    const overrideCompendium = getSetting(SETTINGS.overrideCompendium);
-    if (overrideCompendium === "default") {
-        return game.packs.get("world.dcm-overrides")
-    } else if (overrideCompendium !== "none") {
-        return game.packs.get(overrideCompendium)
-    } else {
-        return null
-    }
+    const value = getSetting(SETTINGS.overrideCompendium);
+    if (value === "none") return null;
+    return findPack(value === "default" ? DEFAULT_ID : value) ?? null;
 }
 
-/**
- * Handles changes to the override compendium setting.
- * Ensures the "world.dcm-overrides" compendium exists and updates the setting if needed.
- */
-export function handleOverrideSettingChange() {
-    const overrideCompendium = getSetting(SETTINGS.overrideCompendium);
-
-    if (overrideCompendium !== "world.dcm-overrides" && 
-        overrideCompendium === "default"
-    ) {
-        if (!game.packs.get("world.dcm-overrides")) {
-            createOverrideCompendium()
-        }
-        setSetting(SETTINGS.overrideCompendium, "world.dcm-overrides")
-    }
-    registerCompendiumOverrideSetting()
+/** Replaces a stored compendium name with its full ID, so the settings window shows the selection. */
+export async function migrateOverrideSetting() {
+    if (!canModifySettings()) return;
+    const value = getSetting(SETTINGS.overrideCompendium);
+    const id = getOverrideCompendium()?.collection;
+    if (id && id !== value) await setSetting(SETTINGS.overrideCompendium, id);
 }
 
-/**
- * Generates a set of JournalEntry compendium options for selecting an override compendium.
- *
- * @returns {Object} An object where keys are compendium identifiers and values are their display labels.
- */
+/** Choices for the override compendium setting. */
 export function getOverrideCompendiumOptions() {
-    const options = [["none", game.i18n.localize("DCM.Settings.OverrideCompendium.None")]];
-
-    if (game.packs.get("world.dcm-overrides")) {
-        options.push(["world.dcm-overrides", game.i18n.localize("DCM.Settings.OverrideCompendium.Default")])
-    } else {
-        options.push(["default", game.i18n.localize("DCM.Settings.OverrideCompendium.Create")])
-    }
-
-    return Object.fromEntries(
-            options.concat(
-            game.packs.filter(p => p.metadata.type == "JournalEntry")
-                .map(p => [p.metadata.name, `${p.metadata.label} (${p.metadata.id})`])
-        )
-    )
-}
-
-/**
- * Registers hooks to override compendium settings in the Foundry VTT settings configuration.
- * 
- * - Listens for the "closeSettingsConfig" hook to handle changes to override settings.
- * - Listens for the "renderSettingsConfig" hook to dynamically update override compendium options.
- */
-export function addCompendiumOverrideHooks() {
-    Hooks.on("closeSettingsConfig", (app, data) => {
-        handleOverrideSettingChange()
-    })
+    const localize = key => game.i18n.localize(`DCM.Settings.OverrideCompendium.${key}`);
+    return {
+        none: localize("None"),
+        ...(game.packs.has(DEFAULT_ID) ? { [DEFAULT_ID]: localize("Default") } : { default: localize("Create") }),
+        ...Object.fromEntries(game.packs
+            .filter(p => p.metadata.type === "JournalEntry" && p.metadata.packageName !== MODULE_NAME && p.collection !== DEFAULT_ID)
+            .map(p => [p.collection, `${p.title} (${p.collection})`]))
+    };
 }
